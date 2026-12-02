@@ -39,10 +39,29 @@ final class MobileExtensionTest extends TestCase
         ($tap->execute)('test', ['x' => 10, 'y' => 10]);
     }
 
-    public function testTextObservationDoesNotSendImagesWhenOcrIsUsable(): void
+    public function testEnhancedGameToolRequiresExplicitOptIn(): void
+    {
+        $old = getenv('MOBILE_GAME_PROFILE');
+        $root = dirname(__DIR__, 2);
+        try {
+            foreach (['classic' => false, 'enhanced' => true] as $profile => $expected) {
+                putenv('MOBILE_GAME_PROFILE=' . $profile);
+                [$loaded, $errors] = ExtensionLoader::load($root, cliPaths: [$root . '/extensions/pig-mobile-use.php']);
+                self::assertSame([], $errors);
+                $ext = array_values(array_filter($loaded, static fn ($e) => $e->name === 'pig-mobile-use'))[0];
+                $names = array_map(static fn ($tool) => $tool->name, $ext->api->tools());
+                self::assertSame($expected, in_array('mobile_game', $names, true));
+                self::assertSame($profile, AppCatalog::guideFor('android', 'jp.pokemon.pokemontcgp')['profile']);
+            }
+        } finally {
+            $old === false ? putenv('MOBILE_GAME_PROFILE') : putenv('MOBILE_GAME_PROFILE=' . $old);
+        }
+    }
+
+    public function testTextOnlyOcrAndUnusableNativeTreeRetainTheirDistinctSemantics(): void
     {
         $ocr = ['tree_quality' => 'unusable', 'ocr_lines' => [['text' => 'Next', 'rect' => [10, 20, 80, 30]]]];
-        self::assertFalse(Extension::includeObservationImage($ocr, 'tree', 'auto'));
+        self::assertTrue(Extension::includeObservationImage($ocr, 'tree', 'auto'), 'Unusable native tree retains visual evidence as in the Android flow');
         self::assertFalse(Extension::includeObservationImage($ocr, 'ocr', 'auto'));
         self::assertTrue(Extension::includeObservationImage($ocr, 'both', 'never'));
         self::assertTrue(Extension::includeObservationImage($ocr, 'tree', 'always'));

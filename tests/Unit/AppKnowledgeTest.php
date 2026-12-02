@@ -53,9 +53,9 @@ final class AppKnowledgeTest extends TestCase
         self::assertFileExists($guide['battle']);
         self::assertStringContainsString('battle.md', (string) file_get_contents($guide['path']));
         $battle = (string) file_get_contents($guide['battle']);
-        self::assertStringContainsString('getAvailableOfType', $battle);
-        self::assertStringContainsString('$models->classify', $battle);
-        self::assertStringContainsString('mobile_batch', $battle);
+        self::assertStringContainsString('mobile_game(mode="wait"', $battle);
+        self::assertStringContainsString('mobile_game(mode="choose"', $battle);
+        self::assertStringContainsString('Do not write a codemode loop', $battle);
         self::assertNull(\PigMobileUse\AppCatalog::guideFor('android', 'com.example.unknown'));
     }
 

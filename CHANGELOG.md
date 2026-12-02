@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.3 (2026-12-03)
+
+- Add native Pokémon `mobile_game` phase/wait/choose decisions using configured vision classifiers, eliminating repeated OCR label polling and executing only confident observed legal candidates in actionable phases.
+- Distinguish matchmaking, intro and opening setup from actual turns; restore visual board observations for actionable phases and unusable native trees, and document the concrete card-placement and turn flow.
+- Default Pokémon gameplay to classic direct visual decisions; enable classifier-assisted enhanced gameplay only through the explicit `MOBILE_GAME_PROFILE=enhanced` setting.
+
 ## 1.0.2 (2026-12-03)
 
 - Android Helper v9: retain hardware H.264 screenshots via a bounded in-memory MediaCodec key frame, without the system recorder's media-indexing side effects; release encoder and mirror display after each capture.

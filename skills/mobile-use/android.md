@@ -1,6 +1,6 @@
 # Android
 
-ADB must be available and the selected device must be online (`adb devices`). Prefer normal ADB commands for app launch, package inspection, file transfer and authorized settings tasks when screen navigation is unnecessary. Pass `-s <selected serial>` explicitly. For UI inspection use `mobile_tree` (native) or `mobile_observe(mode="ocr", image="never")` (self-drawn screens); raw `adb screencap` and manual image reads are unnecessary and slower when Mobile Use is available.
+ADB must be available and the selected device must be online (`adb devices`). Prefer normal ADB commands for app launch, package inspection, file transfer and authorized settings tasks when screen navigation is unnecessary. Pass `-s <selected serial>` explicitly. For UI inspection use `mobile_tree` (native or visual fallback) or `mobile_observe(mode="ocr", image="never")` for text-driven custom screens; use `image="always"` when game boards require visual evidence. Raw `adb screencap` and manual image reads are unnecessary and slower when Mobile Use is available.
 
 For known app links, prefer the platform's normal VIEW intent to navigating through multiple menus; for a user-approved draft or file use a standard share picker, then verify the recipient before sending. Use the app's own search rather than scanning a long list when possible.
 

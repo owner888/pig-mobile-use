@@ -16,7 +16,7 @@ This Unity game uses a custom-drawn portrait screen. The UI language follows the
 
 The native tree usually does not represent game content. For text-driven menus, rewards, packs and results, prefer `mobile_observe(mode="ocr", image="never")` and use the OCR line's returned `tap` without sending an image to the main model.
 
-**For battle tasks, read `battle.md` first.** OCR alone cannot identify all cards, Energy icons or board conditions. When visual evidence is necessary, establish the board and action candidates from one fresh observation, then use a configured fast decision model inside codemode for legal choices and batch known steps. Do not call the main model with a full screenshot for every card. Reassess when cards are drawn or the board changes. Never guess an icon's coordinates or fetch duplicate raw screenshots with adb.
+**For battle tasks, read `battle.md` first.** The battle board requires the image as well as OCR: use `mobile_observe(mode="ocr", image="always")` or `mobile_tree(image="always")` for a new board or opening setup. Do not default to text-only for card placement, Energy icons or unknown attacks. In the default classic profile, the main model decides moves directly from the actual board image and OCR; do not invoke classifiers. Observe the end of a known transition and then act on the visible state. The optional enhanced profile exposes `mobile_game` for phase/wait/choice decisions. Reassess when cards are drawn or the board changes. Never guess an icon's coordinates or fetch duplicate raw screenshots with adb.
 
 Wait only when the observed animation is still in progress. Do not add a fixed delay after every tap. A previously observed cold launch took about ten seconds to reach the title screen.
 
@@ -32,7 +32,16 @@ Wait only when the observed animation is still in progress. Do not add a fixed d
 - **Open a pack:** when the countdown is ready or the user has authorized a resource, open the pack picker, select the pack, swipe to open it, then reveal the cards or use the visible reveal/skip control. Confirm the result before returning.
 - **Wonder Pick:** open `得卡挑戰`, select the authorized pick, wait until the card shuffle has finished, choose a visible card and confirm the result.
 - **Missions and rewards:** inspect `任務`, `可領取每日禮物` and the shop for actually available rewards. Claim only the intended free reward or explicitly authorized item.
-- **Solo battles:** enter `對戰` → `單人對戰`, select the intended opponent, and use the battle guide. Opening setup includes an active Basic Pokémon, optional Benched Pokémon and confirmation. During turns, attach Energy, play legal cards, evolve or retreat as appropriate, and attack or end the turn based on the observed board. A knocked-out active Pokémon may require choosing a replacement.
+- **Solo battles:** enter `對戰` → `單人對戰`, select the intended opponent, and follow the battle flow below.
+
+## Concrete battle flow
+
+1. **Matchmaking/intro:** `正在尋找對戰對手`, the player-avatar presentation and opening animation are waiting screens. Do not drag cards on these screens. When the hand and empty battle slots appear, this is opening setup, not an opponent turn.
+2. **Opening setup:** inspect the visible hand and identify a Basic Pokémon (card marked `基礎`). Drag it from its actual hand-card center to the empty own Active Spot. Optionally put up to three eligible Basic Pokémon in the empty Bench slots. Then use the actual setup confirmation, when displayed. Do not wait for `結束回合` during setup.
+3. **Energy:** on an actual own turn, drag the available Energy from the Energy zone to the intended Pokémon that needs it for an attack. Check the displayed Energy requirements instead of guessing.
+4. **Play cards:** drag Basic Pokémon from the hand to actual empty Bench slots. Drag an eligible evolution card onto its matching Pokémon. Use confirmed Item and Supporter effects where beneficial, selecting actual targets if prompted. Open a card detail view when its effect or identity is unclear.
+5. **Attack:** tap the active Pokémon to reveal its moves. Select an actually enabled attack based on damage, cost and the current opponent. If the attack already ends the turn, do not send another end-turn tap; otherwise use `結束回合` only after the turn's useful actions are done.
+6. **Replacement and result:** after an active Pokémon is knocked out, select a legal observed Benched replacement. At the result screen confirm victory/defeat and follow the visible continuation controls. Do not continue stale card actions on a result screen.
 
 ## Common pitfalls
 

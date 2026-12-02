@@ -8,7 +8,9 @@ use Closure;
 use Pig\Agent\AgentToolResult;
 use Pig\Ai\ImageContent;
 use Pig\Ai\TextContent;
+use Pig\Ai\Usage;
 use Pig\CodingAgent\Extensions\ExtensionApi;
+use Pig\CodingAgent\Extensions\ExtensionContext;
 use Pig\CodingAgent\Extensions\ToolDefinition;
 use PigMobileUse\Android\AdbClient;
 use PigMobileUse\Ios\Phone;
@@ -124,7 +126,7 @@ final class Extension
         $tool('observe', 'Observe the selected screen. Default tree (text first); ocr reads screen text without dumping the native tree, especially useful in games. Use screenshot or both only when a visual target is needed. Coordinates are screenshot pixels.', [
             'screen' => $screen, 'mode' => ['type' => 'string', 'enum' => ['tree', 'ocr', 'screenshot', 'both']], 'max_nodes' => $maxNodes, 'image' => $image,
         ], [], fn ($id, $p) => $this->observe($id, $p));
-        $tool('tree', 'Preferred observation for native UI. Compact nodes with tap coordinates and OCR lines if needed; readable text is returned without image data by default. Use screenshot only for targets absent from text.', ['screen' => $screen, 'max_nodes' => $maxNodes, 'image' => $image], [], fn ($id, $p) => $this->observe($id, ['mode' => 'tree'] + $p));
+        $tool('tree', 'Preferred observation for native UI. Compact nodes with tap coordinates and OCR lines if needed. An unusable native tree retains its image for visual targets unless image=never; use ocr mode for text-only game menus.', ['screen' => $screen, 'max_nodes' => $maxNodes, 'image' => $image], [], fn ($id, $p) => $this->observe($id, ['mode' => 'tree'] + $p));
         foreach ([
             'tap' => ['Tap a node tap coordinate or a point observed in the latest screenshot; never guess.', ['x' => ['type' => 'number'], 'y' => ['type' => 'number']], ['x', 'y']],
             'swipe' => ['Swipe by direction or four explicit screenshot coordinates.', ['direction' => ['type' => 'string', 'enum' => ['up', 'down', 'left', 'right']], 'from_x' => ['type' => 'number'], 'from_y' => ['type' => 'number'], 'to_x' => ['type' => 'number'], 'to_y' => ['type' => 'number'], 'duration_ms' => ['type' => 'integer']], []],
@@ -139,6 +141,30 @@ final class Extension
                 'op' => ['type' => 'string', 'enum' => ['tap', 'swipe', 'type_text', 'press_button', 'launch_app', 'wait']], 'args' => ['type' => 'object'],
             ], 'required' => ['op']]],
         ] + $action, ['steps'], fn ($id, $p) => $this->batch($id, $p));
+
+        // Keep the classic Android-style game path free of classifier tools. The enhanced
+        // profile is deliberately opt-in so comparisons use the same main-model decisions.
+        if (GameDecision::profile() !== 'enhanced') { return; }
+        $pig->registerTool(new ToolDefinition(
+            name: 'mobile_game',
+            label: 'Pokémon Fast Decision',
+            description: 'For Pokémon TCG Pocket battles use this fast vision decision tool instead of screenshot/OCR polling loops. phase identifies the current game phase; wait handles matchmaking/intro and returns as soon as opening setup, own turn, target selection or result is visible (bounded timeout); choose selects among fresh observed legal candidates and optionally executes their known steps. Uses a configured vision classifier directly, without sending intermediate images to the main model.',
+            parameters: ['type' => 'object', 'properties' => [
+                'mode' => ['type' => 'string', 'enum' => ['phase', 'wait', 'choose'], 'description' => 'Default phase.'],
+                'screen' => $screen,
+                'wait_for' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['matchmaking', 'intro', 'animation', 'setup', 'own_turn', 'choose_target', 'result', 'menu', 'opponent_turn']], 'description' => 'For wait; default setup, own_turn, choose_target, result.'],
+                'timeout_seconds' => ['type' => 'number', 'minimum' => 1, 'maximum' => 25, 'description' => 'Bounded wait time, default 15 seconds.'],
+                'state' => ['type' => 'object', 'description' => 'Known current board facts for choose. Unknown facts remain unknown.'],
+                'candidates' => ['type' => 'array', 'maxItems' => 12, 'items' => ['type' => 'object', 'properties' => ['id' => ['type' => 'string'], 'meaning' => ['type' => 'string'], 'steps' => ['type' => 'array', 'items' => ['type' => 'object']]], 'required' => ['id', 'meaning', 'steps']], 'description' => 'Observed legal actions; coordinates must come from the current view.'],
+                'execute' => ['type' => 'boolean', 'description' => 'For choose only: run the selected observed gameplay steps. Default false.'],
+                'text' => ['type' => 'boolean', 'description' => 'Read OCR on the final phase frame, default true. During waits OCR is used only when vision cannot determine the phase.'],
+                'image' => $image,
+            ], 'required' => []],
+            execute: function (string $id, array $params, ?Closure $onUpdate = null, ?ExtensionContext $ctx = null): AgentToolResult {
+                if ($ctx === null) { throw new RuntimeException('Game decisions require a Pig session with configured classifiers.'); }
+                return $this->exclusive(fn () => $this->game($id, $params, $ctx));
+            },
+        ));
     }
 
     private function exclusive(Closure $run): AgentToolResult
@@ -364,6 +390,9 @@ final class Extension
     {
         if (in_array($mode, ['screenshot', 'both'], true) || $policy === 'always') { return true; }
         if ($policy === 'never') { return false; }
+        // A self-drawn battle board may contain text yet still need card art and Energy icons.
+        // Match the original tree fallback: a genuinely unusable native tree includes its image.
+        if ($mode === 'tree' && ($facts['tree_quality'] ?? null) === 'unusable') { return true; }
         if (!empty($facts['ocr_lines'])) { return false; }
         if ($mode === 'tree' && ($facts['tree_quality'] ?? null) === 'partial' && array_key_exists('ocr_lines', $facts)) {
             foreach ($facts['nodes'] ?? [] as $node) {
@@ -555,6 +584,122 @@ final class Extension
             && !in_array('launch_app', array_column($prepared, 0), true);
         $facts = $pin ? $this->androidHelper->withBackgroundBatch($device['device'], $run) : $run();
         return $this->after($id, $params, $facts);
+    }
+
+    /** Fast game observation/choice. One capture per decision; OCR only on the final frame. */
+    private function game(string $id, array $params, ExtensionContext $ctx): AgentToolResult
+    {
+        $device = $this->requireSelected();
+        if ($device['platform'] !== 'android') { throw new RuntimeException('The game decision profile currently identifies the Android Pokémon TCG Pocket package.'); }
+        $mode = $params['mode'] ?? 'phase';
+        if (!in_array($mode, ['phase', 'wait', 'choose'], true)) { throw new RuntimeException('Unknown game decision mode.'); }
+        $screen = $params['screen'] ?? 'main';
+        if (!in_array($screen, ['main', 'background'], true)) { throw new RuntimeException('Invalid game screen.'); }
+        $policy = self::imagePolicy($params);
+        $model = GameDecision::selectModel($ctx->modelRegistry);
+        if ($model === null) {
+            return self::result(['needs_inspection' => true, 'error' => 'No configured image-capable classifier; inspect the game or configure a fast decision model.']);
+        }
+        $targets = $params['wait_for'] ?? GameDecision::DEFAULT_WAIT_TARGETS;
+        if (!is_array($targets) || $targets === [] || count(array_filter($targets, 'is_string')) !== count($targets)
+            || array_diff($targets, array_keys(GameDecision::PHASES)) !== [] || in_array('inspect', $targets, true)) {
+            throw new RuntimeException('Invalid wait_for phases.');
+        }
+        $seconds = $params['timeout_seconds'] ?? 15;
+        if (!is_numeric($seconds) || !is_finite((float) $seconds) || $seconds < 1 || $seconds > 25) {
+            throw new RuntimeException('Game wait timeout must be between 1 and 25 seconds.');
+        }
+        $state = $params['state'] ?? [];
+        if (!is_array($state)) { throw new RuntimeException('Game board state must be an object.'); }
+        $candidates = $mode === 'choose' ? GameDecision::validateCandidates($params['candidates'] ?? null) : [];
+        $allowed = $mode === 'choose' ? [...array_keys($candidates), 'inspect'] : array_keys(GameDecision::PHASES);
+        $started = microtime(true);
+        $deadline = $started + (float) $seconds;
+        $usage = new Usage();
+        $attempts = 0;
+        $facts = [];
+        $images = [];
+        $answer = null;
+        $observedPhase = null;
+        $textPhase = null;
+        $result = null;
+        do {
+            if ($ctx->signal?->aborted() || $ctx->hasPendingMessages()) { break; }
+            $shot = $this->observe($id, ['mode' => 'screenshot', 'screen' => $screen]);
+            $facts = self::facts($shot);
+            $images = self::images($shot);
+            if (($facts['app'] ?? null) !== GameDecision::PACKAGE || $images === []) {
+                throw new RuntimeException('The selected screen does not currently show Pokémon TCG Pocket.');
+            }
+            $result = $mode === 'choose'
+                ? GameDecision::choose($ctx->modelRegistry, $model, $images, $state, $candidates, $ctx->signal)
+                : GameDecision::phase($ctx->modelRegistry, $model, $images, $ctx->signal);
+            if ($result->usage !== null) { $usage = $usage->plus($result->usage); }
+            $attempts++;
+            $answer = GameDecision::acceptedChoice($result, $allowed);
+            $textPhase = null;
+            if ($mode !== 'choose' && ($answer === null || $answer->choice === 'inspect') && $result->stopReason === \Pig\Ai\StopReason::Stop) {
+                // An uncertain visual classification can still be settled by an explicit
+                // waiting/setup/result label. Do not OCR every confident waiting frame.
+                $facts = $this->gameOcr($facts);
+                $textPhase = GameDecision::phaseFromText($facts['ocr_lines'] ?? []);
+            }
+            if ($mode === 'choose') {
+                $observedPhase = GameDecision::acceptedChoice($result, array_keys(GameDecision::PHASES), 'phase');
+                if ($observedPhase === null || !in_array($observedPhase->choice, GameDecision::ACTIONABLE_PHASES, true)) { $answer = null; }
+            }
+            $phase = $textPhase['phase'] ?? $answer?->choice ?? 'inspect';
+            if ($mode !== 'wait' || $phase === 'inspect' || in_array($phase, $targets, true)) { break; }
+            // Only confirmed waiting phases justify more polls. Opening setup and other
+            // player decisions must return immediately.
+            if (!in_array($phase, GameDecision::WAITING_PHASES, true) || microtime(true) >= $deadline) { break; }
+            $delay = min(0.8, max(0.0, $deadline - microtime(true)));
+            if ($delay > 0) {
+                \Fiber::getCurrent() !== null ? \Pig\Async\Async::delay($delay) : usleep((int) ($delay * 1e6));
+            }
+        } while (microtime(true) < $deadline);
+        $choice = $textPhase['phase'] ?? $answer?->choice ?? 'inspect';
+        $needsInspection = $choice === 'inspect';
+        $rawAnswer = $result?->answers['decision'] ?? null;
+        if (!$rawAnswer instanceof \Pig\Ai\ClassifierChoiceAnswer) { $rawAnswer = null; }
+        $meta = ['mode' => $mode, $mode === 'choose' ? 'choice' : 'phase' => $choice,
+            'confidence' => $textPhase === null ? $answer?->confidence : null, 'phase_source' => $textPhase === null ? 'classifier' : 'ocr',
+            'model' => $model->provider . '/' . $model->id,
+            'observations' => $attempts, 'elapsed_ms' => (int) round((microtime(true) - $started) * 1000),
+            'needs_inspection' => $needsInspection];
+        if ($textPhase !== null) { $meta['phase_text'] = $textPhase['text']; }
+        if ($needsInspection || $textPhase !== null) {
+            $meta['classifier_choice'] = $rawAnswer?->choice ?? null;
+            $meta['classifier_confidence'] = $rawAnswer?->confidence ?? null;
+        }
+        if ($mode === 'wait') { $meta['matched'] = !$needsInspection && in_array($choice, $targets, true); }
+        if ($mode === 'choose') { $meta['observed_phase'] = $observedPhase?->choice; }
+        if ($result?->errorMessage !== null) { $meta['classifier_error'] = $result->errorMessage; }
+        if ($mode === 'choose' && ($params['execute'] ?? false) === true && isset($candidates[$choice]) && !$needsInspection
+            && !($ctx->signal?->aborted() ?? false) && !$ctx->hasPendingMessages()) {
+            $execution = $this->batch($id, ['screen' => $screen, 'steps' => $candidates[$choice]['steps'], 'observe' => 'ocr', 'image' => $policy === 'always' ? 'always' : 'never']);
+            $meta['execution'] = self::facts($execution);
+            return new AgentToolResult([new TextContent(self::json($meta)), ...self::images($execution)], usage: $usage);
+        }
+        if (($params['text'] ?? true) === true) { $facts = $this->gameOcr($facts); }
+        $visualPlanning = $mode !== 'choose' && in_array($choice, GameDecision::ACTIONABLE_PHASES, true);
+        $imagePolicy = $policy === 'always' || ($policy === 'auto' && ($needsInspection || $visualPlanning)) ? 'always' : 'never';
+        $shown = $this->observationResult($device, $meta + $facts, $images, 'ocr', $imagePolicy);
+        return new AgentToolResult($shown->content, usage: $usage);
+    }
+
+    private function gameOcr(array $facts): array
+    {
+        if (array_key_exists('ocr_lines', $facts) || isset($facts['ocr']) || !isset($facts['image_path'], $facts['viewport']) || !Screen\VisionOcr::available()) {
+            return $facts;
+        }
+        try {
+            $lines = Screen\VisionOcr::recognize($facts['image_path'], $facts['viewport']['width'], $facts['viewport']['height']);
+            $facts['ocr_lines'] = Screen\TreeText::missingLines($lines, []);
+        } catch (RuntimeException $error) {
+            $facts['ocr'] = 'OCR failed: ' . $error->getMessage();
+        }
+        return $facts;
     }
 
     private static function json(array $facts): string

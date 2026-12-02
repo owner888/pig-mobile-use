@@ -35,7 +35,10 @@ final class AppCatalog
             $battle = dirname($guide['file']) . '/battle.md';
             if (is_file($battle)) {
                 $result['battle'] = $battle;
-                $result['instruction'] = 'For game battles read the battle guide and use bounded codemode fast decisions, not a main-model screenshot loop.';
+                $result['profile'] = GameDecision::profile();
+                $result['instruction'] = $result['profile'] === 'classic'
+                    ? 'Classic mode: read the battle guide; use direct vision plus OCR and main-model card decisions. Do not use a classifier.'
+                    : 'Enhanced mode: read the battle guide and use mobile_game phase/wait/choose; do not poll OCR in long loops.';
             }
             return $result;
         }
