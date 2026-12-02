@@ -9,6 +9,39 @@ use RuntimeException;
 
 final class AppCatalog
 {
+    /** @var list<array{file: string, front: array}>|null */
+    private static ?array $guides = null;
+
+    private static function guides(): array
+    {
+        if (self::$guides !== null) { return self::$guides; }
+        $guides = [];
+        foreach (glob(dirname(__DIR__) . '/skills/mobile-use/apps/*/APP.md') ?: [] as $file) {
+            if (preg_match('/\A---\n(.*?)\n---\n/s', (string) file_get_contents($file), $m)) {
+                $front = Yaml::parse($m[1]);
+                if (is_array($front)) { $guides[] = ['file' => $file, 'front' => $front]; }
+            }
+        }
+        return self::$guides = $guides;
+    }
+
+    /** App-specific guidance for the actual observed identifier, not an inferred name. */
+    public static function guideFor(string $platform, string $identifier): ?array
+    {
+        $key = $platform === 'ios' ? 'ios_bundle_ids' : 'packages';
+        foreach (self::guides() as $guide) {
+            if (!in_array($identifier, $guide['front'][$key] ?? [], true)) { continue; }
+            $result = ['path' => $guide['file'], 'instruction' => 'Read the app guide before doing an app-specific task.'];
+            $battle = dirname($guide['file']) . '/battle.md';
+            if (is_file($battle)) {
+                $result['battle'] = $battle;
+                $result['instruction'] = 'For game battles read the battle guide and use bounded codemode fast decisions, not a main-model screenshot loop.';
+            }
+            return $result;
+        }
+        return null;
+    }
+
     /** Resolve only known names; never infer a package from a brand name. */
     public static function androidPackage(string $query): string
     {
@@ -18,11 +51,8 @@ final class AppCatalog
         }
         $matches = [];
         $wanted = mb_strtolower($query);
-        foreach (glob(dirname(__DIR__) . '/skills/mobile-use/apps/*/APP.md') ?: [] as $file) {
-            if (!preg_match('/\A---\n(.*?)\n---\n/s', (string) file_get_contents($file), $m)) {
-                continue;
-            }
-            $front = Yaml::parse($m[1]);
+        foreach (self::guides() as $guide) {
+            $front = $guide['front'];
             foreach ([$front['name'] ?? '', $front['display'] ?? '', $front['open'] ?? '', ...($front['aliases'] ?? [])] as $name) {
                 if (is_string($name) && mb_strtolower($name) === $wanted) {
                     $matches = [...$matches, ...($front['packages'] ?? [])];

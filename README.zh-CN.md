@@ -102,7 +102,7 @@ devices/<UDID>/wda-process.json
 
 截图短边最多 768 像素、长边最多 1568 像素。Android 和 iOS 将各自的控件树解析为统一证据，使用相同的屏幕区域和带标签目标评估算法。macOS Vision OCR 补充同一屏幕位置上控件树未表达的文字。默认 `image: "auto"` 在文字证据足够时不传图片；`image: "never"` 禁止 tree/ocr 返回图片，`image: "always"` 强制返回图片。自绘游戏可直接调用 `mobile_observe(mode: "ocr", image: "never")`，跳过原生控件树，只返回带点击坐标的文字。目标无法由文字定位时再请求截图。质量评估不是可见性、可点击性的保证。
 
-`skills/mobile-use/` 只有一个主 Skill，另有平台说明、24 份常用 App 任务指南以及消息发送确认规范。iOS 应用名称目录（`resources/apps.json`）收录 43 个通过 Apple 公开 Search 和 Lookup API 核验的常用应用，每条记录保存 Bundle ID、App Store ID、地区及发行商，运行时无需联网查询。指南不预设固定导航布局，以当前设备的实际观察为准。实测经验保存在包外的 pig agent 目录下 `mobile-use/notes/<平台>/<App ID>.md`。
+`skills/mobile-use/` 只有一个主 Skill，另有平台说明、24 份常用 App 任务指南以及消息发送确认规范。iOS 应用名称目录（`resources/apps.json`）收录 43 个通过 Apple 公开 Search 和 Lookup API 核验的常用应用，每条记录保存 Bundle ID、App Store ID、地区及发行商，运行时无需联网查询。指南不预设固定导航布局，以当前设备的实际观察为准。进入已收录应用时工具会返回对应指南路径；宝可梦对战另有快决策参考，使用 codemode 中已配置的分类器处理明确候选动作，而不是每次出牌都把截图交给主模型。实测经验保存在包外的 pig agent 目录下 `mobile-use/notes/<平台>/<App ID>.md`。
 
 ## 开发
 

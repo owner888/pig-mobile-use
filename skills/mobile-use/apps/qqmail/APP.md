@@ -4,19 +4,19 @@ display: "QQ 邮箱"
 packages: ["com.tencent.androidqqmail"]
 aliases: ["QQ邮箱","QQ Mail"]
 ios_bundle_ids: ["com.tencent.qqmail"]
-description: "邮箱与附件"
+description: "Mailboxes and attachments"
 ---
 
-# QQ 邮箱
+# QQ Mail
 
-本指南按常用任务组织，不预设固定菜单或按钮位置。先通过当前设备观察实际界面；未在当前版本验证的导航路径不视为已知事实。
+This task guide does not assume a fixed menu or button layout. Observe the current device first; a navigation path not verified in the current version is not a known fact.
 
-## 操作要点
+## Task guidance
 
-- 确认当前邮箱账户及目标邮件的发送者、主题和时间，必要时展开同一主题下的多封邮件。
-- 附件名称与正文分别记录，无法打开的附件注明不可读取。
-- 写邮件时核对收件地址、抄送项、主题及附件；按消息操作规范确认后发送并核验已发送状态。
+- Confirm the mailbox account and locate the requested message by actual sender, subject and time.
+- Record attachments separately from the message body, and state when an attachment could not be opened.
+- Check address, Cc, subject and attachments when drafting; obtain confirmation and verify sent status.
 
-## 完成核验
+## Completion
 
-记录实际观察到的页面及关键结果；任务未完成时说明阻塞原因。仅将实测操作路径写入设备对应的本地经验笔记。
+Record observed pages and the critical result. If blocked, report the actual reason. Store only verified device-specific navigation in local experience notes.

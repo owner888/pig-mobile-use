@@ -4,19 +4,19 @@ display: "闲鱼"
 packages: ["com.taobao.idlefish"]
 aliases: ["Xianyu"]
 ios_bundle_ids: ["com.taobao.fleamarket"]
-description: "二手商品和交流"
+description: "Second-hand goods and seller communication"
 ---
 
-# 闲鱼
+# Xianyu
 
-本指南按常用任务组织，不预设固定菜单或按钮位置。先通过当前设备观察实际界面；未在当前版本验证的导航路径不视为已知事实。
+This task guide does not assume a fixed menu or button layout. Observe the current device first; a navigation path not verified in the current version is not a known fact.
 
-## 操作要点
+## Task guidance
 
-- 按商品名称及用户指定条件筛选；同一商品可能有多个卖家，需要打开详情核对。
-- 记录标价、商品描述、成色和交易方式的实际声明，不根据图片猜测真伪或质量。
-- 联系卖家、出价、下单或支付前核对对应商品和价格，最终交易确认交给用户。
+- Filter by the requested item and constraints; open the actual listing because similar products may have different sellers.
+- Record the claimed price, description, condition and transaction terms rather than inferring authenticity from images.
+- Confirm the exact listing and price before contacting, bidding or ordering; final payment and transaction confirmation belong to the user.
 
-## 完成核验
+## Completion
 
-记录实际观察到的页面及关键结果；任务未完成时说明阻塞原因。仅将实测操作路径写入设备对应的本地经验笔记。
+Record observed pages and the critical result. If blocked, report the actual reason. Store only verified device-specific navigation in local experience notes.

@@ -1,15 +1,15 @@
-# Mobile Use 消息与邮件任务规范
+# Mobile Use messaging and email tasks
 
-## 按授权区分任务
+## Scope of authorization
 
-- **只读**：只打开用户指定的账号和会话；把实际读到的信息与推断分开，不处理未要求的私人内容。
-- **拟稿**：在回复中交付草稿及接收对象，保留草稿与发送的区别。
-- **发送**：只有用户核对并确认接收对象和拟发送内容之后才执行发送。
+- **Read only:** open only the requested account and conversation. Separate observed information from inference and do not inspect unrelated private content.
+- **Draft:** provide the proposed text and recipient to the user. A draft is not a sent message.
+- **Send:** execute final submission only after the user has verified and confirmed the recipient and contents.
 
-## 发送前的必要检查
+## Before sending
 
-检查前台账号及会话身份。重名对象需要资料页或已有往来作为核对依据。邮件同时核对 To、Cc、Bcc 和附件；不要猜测地址。输入后读取编辑框或截图，尚未验证的正文不能提交。认证、支付或验证码由用户亲自处理。
+Check the foreground account and conversation identity. Disambiguate identical names using profile details or previous correspondence. For email, verify To, Cc, Bcc and attachments; never guess addresses. Read the composed field or inspect the screenshot after input. Do not submit unverified text. The user handles authentication, payments and verification codes.
 
-## 结果与异常
+## Outcome and uncertainty
 
-实际发送后查找对应的新消息或已发送邮件，记录可见状态。若连接中断、超时或页面状态不明确，先重新观察结果再决定是否继续，不能把重复发送当作恢复。经验笔记只记录普适操作路径，不包含消息正文或个人身份资料。
+After sending, find the corresponding new message or sent email and report the visible status. On a disconnect, timeout or ambiguous page, observe the actual result before deciding whether to continue. Repeating a send is not recovery. Experience notes record general navigation only, not private message contents or personal identity data.

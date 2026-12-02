@@ -4,19 +4,19 @@ display: "小红书"
 packages: ["com.xingin.xhs"]
 aliases: ["Xiaohongshu","REDnote"]
 ios_bundle_ids: ["com.xingin.discover"]
-description: "笔记、搜索和收藏"
+description: "Notes, search, and favorites"
 ---
 
-# 小红书
+# Xiaohongshu
 
-本指南按常用任务组织，不预设固定菜单或按钮位置。先通过当前设备观察实际界面；未在当前版本验证的导航路径不视为已知事实。
+This task guide does not assume a fixed menu or button layout. Observe the current device first; a navigation path not verified in the current version is not a known fact.
 
-## 操作要点
+## Task guidance
 
-- 用主题或作者检索笔记，打开目标页面确认标题、作者、正文与实际日期。
-- 整理推荐时分辨正文、评论和广告，重复搜索结果按同一作品去重。
-- 收藏、发布、回复或私信前核对具体作品、账号和内容；遵守平台提示及限制。
+- Search by topic or creator, then verify the exact post title, author, body and displayed date.
+- Separate original content, comments and advertising; deduplicate repeated results for the same post.
+- Confirm the account, work and intended content before saving, publishing, commenting or sending a private message.
 
-## 完成核验
+## Completion
 
-记录实际观察到的页面及关键结果；任务未完成时说明阻塞原因。仅将实测操作路径写入设备对应的本地经验笔记。
+Record observed pages and the critical result. If blocked, report the actual reason. Store only verified device-specific navigation in local experience notes.

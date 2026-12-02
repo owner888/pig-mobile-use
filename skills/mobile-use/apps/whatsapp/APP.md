@@ -4,19 +4,19 @@ display: "WhatsApp"
 packages: ["com.whatsapp"]
 aliases: ["WhatsApp Messenger"]
 ios_bundle_ids: ["net.whatsapp.WhatsApp"]
-description: "联系人和会话"
+description: "Contacts and conversations"
 ---
 
 # WhatsApp
 
-本指南按常用任务组织，不预设固定菜单或按钮位置。先通过当前设备观察实际界面；未在当前版本验证的导航路径不视为已知事实。
+This task guide does not assume a fixed menu or button layout. Observe the current device first; a navigation path not verified in the current version is not a known fact.
 
-## 操作要点
+## Task guidance
 
-- 确认当前手机号对应的账户及会话对象，群聊与个人聊天不能混淆。
-- 读取消息时保持发送者、时间和引用关系，附件和语音只有实际查看后才描述内容。
-- 发送前确认联系人和正文，检查消息实际状态；账户验证由用户完成。
+- Confirm the active account and target conversation; do not confuse group chats with individual contacts.
+- Preserve sender, time and reply context. Describe audio or attachments only after actually observing them.
+- Confirm recipient and contents before sending, then inspect delivery state. The user handles account verification.
 
-## 完成核验
+## Completion
 
-记录实际观察到的页面及关键结果；任务未完成时说明阻塞原因。仅将实测操作路径写入设备对应的本地经验笔记。
+Record observed pages and the critical result. If blocked, report the actual reason. Store only verified device-specific navigation in local experience notes.

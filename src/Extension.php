@@ -20,6 +20,7 @@ final class Extension
     /** @var array<string, ToolDefinition> */
     private array $drivers = [];
     private ?array $selected = null;
+    private ?string $lastGuideKey = null;
     private bool $busy = false;
 
     private readonly AdbClient $adb;
@@ -156,6 +157,7 @@ final class Extension
     private function ready(string $id, array $params): AgentToolResult
     {
         $this->selected = null;
+        $this->lastGuideKey = null;
         $device = $this->devices->choose($params['platform'] ?? null, $params['device'] ?? null);
         $args = ['screenshot' => $params['screenshot'] ?? false];
         if ($device['platform'] === 'ios') {
@@ -188,6 +190,7 @@ final class Extension
                 'android_wireless_connect' => $android,
             ];
             $this->selected = $device;
+            $facts = $this->attachGuide($facts, $device);
         }
         return self::result(['platform' => $device['platform'], 'device' => $device['device']] + $facts, self::images($result));
     }
@@ -386,7 +389,21 @@ final class Extension
         if (!$facts['image_attached'] && ($mode === 'ocr' || ($facts['tree_quality'] ?? 'adequate') !== 'adequate')) {
             $facts['image_hint'] = 'Use visible text targets; request mobile_observe(mode="screenshot") if the target is not represented or the screen is ambiguous.';
         }
+        $facts = $this->attachGuide($facts, $device);
         return self::result(['platform' => $device['platform'], 'device' => $device['device']] + $facts, $images);
+    }
+
+    /** Surface the local guide once per observed app so game-specific execution is not missed. */
+    private function attachGuide(array $facts, array $device, ?string $identifier = null): array
+    {
+        $identifier ??= is_string($facts['app'] ?? null) ? $facts['app'] : null;
+        if ($identifier === null || $identifier === '' || $identifier === 'unknown') { return $facts; }
+        $key = $device['platform'] . ':' . $device['device'] . ':' . $identifier;
+        if ($key === $this->lastGuideKey) { return $facts; }
+        $this->lastGuideKey = $key;
+        $guide = AppCatalog::guideFor($device['platform'], $identifier);
+        if ($guide !== null) { $facts['app_guide'] = $guide; }
+        return $facts;
     }
 
     private function action(string $op, string $id, array $params): AgentToolResult
@@ -405,6 +422,10 @@ final class Extension
         $args = self::actionArgs($device['platform'], $op, $args);
         $result = $this->call($op, $id, $args);
         $facts = ['platform' => $device['platform'], 'device' => $device['device']] + self::facts($result);
+        if ($op === 'launch_app' && ($facts['success'] ?? true) !== false) {
+            $identifier = $facts['package'] ?? $facts['bundle_id'] ?? null;
+            if (is_string($identifier)) { $facts = $this->attachGuide($facts, $device, $identifier); }
+        }
         return $this->after($id, $params, $facts, self::images($result));
     }
 

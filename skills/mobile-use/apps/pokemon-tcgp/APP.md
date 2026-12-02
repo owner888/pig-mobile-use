@@ -2,41 +2,48 @@
 name: pokemon-tcgp
 display: 宝可梦卡牌口袋版
 packages: ["jp.pokemon.pokemontcgp"]
-aliases: ["Pokémon TCG Pocket", "Pokemon TCG Pocket", "PTCGP", "宝可梦卡牌", "寶可夢集換式卡牌遊戲Pocket", "TCGP"]
+aliases: ["Pokémon TCG Pocket", "Pokemon TCG Pocket", "Pokemon Pocket", "Pokémon Pocket", "Pokemen Pocket", "PTCGP", "宝可梦卡牌", "寶可夢集換式卡牌遊戲Pocket", "TCGP"]
 sites: []
 open: Pokémon TCG Pocket
-description: 卡牌收集与对战游戏：开包、得卡挑战、任务奖励、单人对战
+description: Card collection, packs, Wonder Pick, missions, and solo battles
 ---
-<!-- App guide based on observations of a real phone. -->
-## 是什么
-宝可梦卡牌口袋版，包名 `jp.pokemon.pokemontcgp`，Unity 引擎做的竖屏卡牌游戏。界面语言随账号设置，常见是繁体中文（「對戰」「得卡挑戰」）。
 
-## 怎么看这个画面
-整个游戏画在 SurfaceView 上，原生控件树通常不能表达游戏内容。**文字操作优先用 `mobile_observe(mode="ocr", image="never")`**，直接得到 OCR 文本及 `tap` 坐标，无需向模型发送图片，也无需先读取原生控件树。开包提示、倒计时、对战入口、结算文字等可直接用这些返回的文字判断。
+# Pokémon TCG Pocket
 
-需要根据下一页文字决定操作时，点击使用 `observe="ocr", image="never"`；已知连续步骤用 `mobile_batch`，只在末尾观察。遇到无文字图标、牌面图案或无法确认页面时才用 `mobile_observe(mode="screenshot")`，不要猜坐标，也不要再用 adb 原始截图重复观察。
+This Unity game uses a custom-drawn portrait screen. The UI language follows the account and may use Traditional Chinese labels such as `對戰` and `得卡挑戰`. The navigation examples below describe previously observed screens, not guaranteed positions for every version.
 
-动画未结束时依据实际观察短暂等待，不为每次点击固定添加 1～5 秒的等待。冷启动到标题画面约 10 秒。
+## Observation and execution
 
-## 界面
-- **标题画面**：中间是游戏 Logo，下方「點擊畫面開始遊戲」，点画面下半部任意处进入。左上角有版本号和服務 ID，右上角是菜单。
-- **主页**：中间是当前卡包（名称如「雙元融合」，旁边是开包倒计时「05小時29分」，可开时会提示「可以開封擴充包了。」）；下方有「得卡挑戰」「商店／兌換處」「任務」等入口，有礼物可领时显示「可領取每日禮物」。
-- **底栏**：5 个图标，没有文字。从左数第 4 个是「對戰」。
-- **對戰页**：「與他人對戰」「單人對戰」和「牌組」。
+The native tree usually does not represent game content. For text-driven menus, rewards, packs and results, prefer `mobile_observe(mode="ocr", image="never")` and use the OCR line's returned `tap` without sending an image to the main model.
 
-## 功能
-- **开卡包**：倒计时结束（或有开包沙漏）时，在主页点卡包进入，选包后用一次滑动撕开卡包，再逐张点开或用「全部翻開 / 跳過」，最后点确定返回。
-- **得卡挑戰**：从主页「得卡挑戰」进入，选免费的或值得用体力的那一格；5 张卡背面洗牌结束后点其中一张，确认收下。
-- **任务和礼物**：「任務」里有可领的点一键领取；「可領取每日禮物」点进去领取；商店里每日免费的道具同样领取。
-- **单人对战**：「對戰」→「單人對戰」选关。开局先把一只基础宝可梦放到战斗场，备战区可放 0～3 只，然后确认。每回合按顺序：从能量区拖一个能量给要攻击的宝可梦；手牌里的基础宝可梦拖到空的备战区，进化卡拖到对应宝可梦身上；用物品和支援者卡；点前台宝可梦，能量够时技能会亮，点技能攻击；最后点「回合結束」。前台倒下时要从备战区选一只上场。结算画面连续点画面跳过。
+**For battle tasks, read `battle.md` first.** OCR alone cannot identify all cards, Energy icons or board conditions. When visual evidence is necessary, establish the board and action candidates from one fresh observation, then use a configured fast decision model inside codemode for legal choices and batch known steps. Do not call the main model with a full screenshot for every card. Reassess when cards are drawn or the board changes. Never guess an icon's coordinates or fetch duplicate raw screenshots with adb.
 
-## 容易出错的地方
-- 动画没播完时点击会被吃掉，或者点到下一个画面的东西上。
-- 弹窗（公告、活动、通讯错误）会盖住主页；先关掉再继续。通讯错误点「重試」。
-- 拖拽要从卡牌或能量的中心开始，用 `mobile_swipe` 的起点和终点，时长 300～500 毫秒。
+Wait only when the observed animation is still in progress. Do not add a fixed delay after every tap. A previously observed cold launch took about ten seconds to reach the title screen.
 
-## 对战之后
-每局结束，在自己的笔记（`notes/android/jp.pokemon.pokemontcgp.md`）的 `## Lessons` 里记下：胜负、对手、用的牌组、打了几回合、决定胜负的那一步，以及下局要试的做法（标为待验证）。按笔记里的胜负统计选牌组和对手，而不是按上一局的感觉。
+## Previously observed screens
 
-## 什么时候停下交给用户
-要花宝可金、买东西、重新登录 Nintendo 账号或绑定账号时，停下来交给用户。
+- **Title:** game logo and `點擊畫面開始遊戲` below it. The version and service ID are at the upper left, and a menu is at the upper right.
+- **Home:** the current pack and its countdown, for example `05小時29分`. When ready, the interface may show `可以開封擴充包了。`. Other entries include `得卡挑戰`, `商店／兌換處`, `任務` and `可領取每日禮物`.
+- **Navigation:** five unlabeled bottom icons were observed; `對戰` was the fourth from the left. Verify the actual current layout before tapping.
+- **Battle page:** `與他人對戰`, `單人對戰` and `牌組`.
+
+## Common tasks
+
+- **Open a pack:** when the countdown is ready or the user has authorized a resource, open the pack picker, select the pack, swipe to open it, then reveal the cards or use the visible reveal/skip control. Confirm the result before returning.
+- **Wonder Pick:** open `得卡挑戰`, select the authorized pick, wait until the card shuffle has finished, choose a visible card and confirm the result.
+- **Missions and rewards:** inspect `任務`, `可領取每日禮物` and the shop for actually available rewards. Claim only the intended free reward or explicitly authorized item.
+- **Solo battles:** enter `對戰` → `單人對戰`, select the intended opponent, and use the battle guide. Opening setup includes an active Basic Pokémon, optional Benched Pokémon and confirmation. During turns, attach Energy, play legal cards, evolve or retreat as appropriate, and attack or end the turn based on the observed board. A knocked-out active Pokémon may require choosing a replacement.
+
+## Common pitfalls
+
+- A tap during an unfinished animation may be ignored or land on the next screen. Check the actual state before retrying.
+- Notices, event dialogs and network errors can cover the home page; handle the visible dialog before tapping covered controls. Use `重試` only for an observed retry prompt.
+- Drag cards or Energy between their actual observed centers with `mobile_swipe`; a duration of 300–500 ms was previously successful.
+
+## After a battle
+
+Update `notes/android/jp.pokemon.pokemontcgp.md` in the agent state directory with the deck, opponent, result, turn count, pivotal decision and one proposed improvement. Create the note if it is missing. Mark hypotheses as unverified and keep a result tally by deck and opponent; do not infer a general rule from one win or loss.
+
+## Hand over
+
+Hand paid items, Pokémon Gold, Nintendo account sign-in, account linking and other authentication to the user. Follow the requested task and game limits.

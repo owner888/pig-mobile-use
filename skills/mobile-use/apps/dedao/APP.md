@@ -3,19 +3,19 @@ name: dedao
 display: "得到"
 packages: ["com.luojilab.player"]
 aliases: ["得到 App","Dedao"]
-description: "课程和知识内容"
+description: "Courses and knowledge content"
 ---
 
-# 得到
+# Dedao
 
-本指南按常用任务组织，不预设固定菜单或按钮位置。先通过当前设备观察实际界面；未在当前版本验证的导航路径不视为已知事实。
+This task guide does not assume a fixed menu or button layout. Observe the current device first; a navigation path not verified in the current version is not a known fact.
 
-## 操作要点
+## Task guidance
 
-- 通过课程、书籍或讲者的名称定位内容，核对版本、章节和是否属于当前账户已获得的内容。
-- 用户要整理笔记时记录内容出处和章节位置，不把未打开的章节当作已阅读。
-- 付费购买、订阅或兑换权益需要用户本人确认；仅在允许访问的范围内整理材料。
+- Find the course, book or speaker by name and confirm the edition, chapter and the account’s access.
+- When summarizing, retain the source and chapter position; do not treat unopened chapters as read.
+- Purchases, subscriptions or redemption require the user’s confirmation. Work only with content the user may access.
 
-## 完成核验
+## Completion
 
-记录实际观察到的页面及关键结果；任务未完成时说明阻塞原因。仅将实测操作路径写入设备对应的本地经验笔记。
+Record observed pages and the critical result. If blocked, report the actual reason. Store only verified device-specific navigation in local experience notes.

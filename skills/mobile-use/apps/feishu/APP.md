@@ -4,19 +4,19 @@ display: "飞书"
 packages: ["com.ss.android.lark"]
 aliases: ["Feishu"]
 ios_bundle_ids: ["com.bytedance.ee.lark"]
-description: "组织协作、消息与文档"
+description: "Team collaboration, documents, and messages"
 ---
 
-# 飞书
+# Feishu
 
-本指南按常用任务组织，不预设固定菜单或按钮位置。先通过当前设备观察实际界面；未在当前版本验证的导航路径不视为已知事实。
+This task guide does not assume a fixed menu or button layout. Observe the current device first; a navigation path not verified in the current version is not a known fact.
 
-## 操作要点
+## Task guidance
 
-- 确认当前组织及账号，再定位会话、文档或日程；同名组织和同名联系人需要额外核对。
-- 读取文档时区分正文、评论与版本信息；没有访问权限时告知用户，不尝试绕开。
-- 发送消息、编辑共享文档、邀请成员前明确接收方与变更内容，保存后检查实际状态。
+- Confirm the organization and account before locating a conversation, document or meeting; disambiguate similar names.
+- Separate document body, comments and version information. Report missing access rather than circumventing it.
+- Confirm recipients and changes before sending messages, editing shared documents or inviting members; verify the resulting state.
 
-## 完成核验
+## Completion
 
-记录实际观察到的页面及关键结果；任务未完成时说明阻塞原因。仅将实测操作路径写入设备对应的本地经验笔记。
+Record observed pages and the critical result. If blocked, report the actual reason. Store only verified device-specific navigation in local experience notes.

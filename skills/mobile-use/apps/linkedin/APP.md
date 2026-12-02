@@ -3,19 +3,19 @@ name: linkedin
 display: "LinkedIn"
 packages: ["com.linkedin.android"]
 aliases: ["领英"]
-description: "职业资料与招聘信息"
+description: "Professional profiles and job listings"
 ---
 
 # LinkedIn
 
-本指南按常用任务组织，不预设固定菜单或按钮位置。先通过当前设备观察实际界面；未在当前版本验证的导航路径不视为已知事实。
+This task guide does not assume a fixed menu or button layout. Observe the current device first; a navigation path not verified in the current version is not a known fact.
 
-## 操作要点
+## Task guidance
 
-- 先确认当前账户及用户要查看的人物、公司或职位，匹配公开资料中的名称和组织。
-- 读取招聘信息时记录原始岗位名称、地点及发布时间；资料与推断分开呈现。
-- 发送私信、建立联系人关系、投递职位或编辑公开资料前让用户核对对象和内容。
+- Confirm the active account and requested person, company or role; match the actual profile and organization.
+- Record the original job title, location and publication time; distinguish profile facts from inferences.
+- Show the user the recipient and contents before messaging, connecting, applying or editing a public profile.
 
-## 完成核验
+## Completion
 
-记录实际观察到的页面及关键结果；任务未完成时说明阻塞原因。仅将实测操作路径写入设备对应的本地经验笔记。
+Record observed pages and the critical result. If blocked, report the actual reason. Store only verified device-specific navigation in local experience notes.

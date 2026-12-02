@@ -4,19 +4,19 @@ display: "Android 设置"
 packages: ["com.android.settings"]
 aliases: ["Settings","设置","系统设置"]
 ios_bundle_ids: ["com.apple.Preferences"]
-description: "系统参数与权限检查"
+description: "System status and permissions"
 ---
 
-# Android 设置
+# Settings
 
-本指南按常用任务组织，不预设固定菜单或按钮位置。先通过当前设备观察实际界面；未在当前版本验证的导航路径不视为已知事实。
+This task guide does not assume a fixed menu or button layout. Observe the current device first; a navigation path not verified in the current version is not a known fact.
 
-## 操作要点
+## Task guidance
 
-- 先区分读取状态和修改设置。读取版本、电池或网络状态时优先使用平台已有诊断接口；涉及设置变更时记录原值。
-- 按用户指定的设置项搜索或观察当前分类；不同厂商的名称和分组可能不同，不照搬其他设备的层级。
-- 变更权限、网络、账户或开发者设置前明确影响范围；完成后重新查看对应项目的实际状态。
+- Distinguish a read-only request from a settings change. Prefer platform diagnostics for version, battery, or network status; record the original value before an authorized change.
+- Find the requested setting by its actual name or current category. Vendors and OS versions may organize settings differently.
+- Confirm the scope of permission, network, account, or developer-setting changes. Recheck the actual setting after any authorized mutation.
 
-## 完成核验
+## Completion
 
-记录实际观察到的页面及关键结果；任务未完成时说明阻塞原因。仅将实测操作路径写入设备对应的本地经验笔记。
+Record observed pages and the critical result. If blocked, report the actual reason. Store only verified device-specific navigation in local experience notes.

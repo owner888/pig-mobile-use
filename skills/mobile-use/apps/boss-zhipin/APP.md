@@ -3,19 +3,19 @@ name: boss-zhipin
 display: "BOSS 直聘"
 packages: ["com.hpbr.bosszhipin"]
 aliases: ["BOSS直聘","BOSS"]
-description: "职位查找与招聘沟通"
+description: "Job search and recruiting"
 ---
 
-# BOSS 直聘
+# BOSS Zhipin
 
-本指南按常用任务组织，不预设固定菜单或按钮位置。先通过当前设备观察实际界面；未在当前版本验证的导航路径不视为已知事实。
+This task guide does not assume a fixed menu or button layout. Observe the current device first; a navigation path not verified in the current version is not a known fact.
 
-## 操作要点
+## Task guidance
 
-- 区分求职者和招聘者身份，再按用户给出的岗位、地点、资历等条件筛选。
-- 读取职位详情时分别记录公司、职责、地点和薪资公开字段，保留原文区间，不补造缺失条件。
-- 发起沟通、投递简历或提交个人信息前，让用户核对职位、公司以及将发送的内容。
+- Identify whether the account is a job seeker or recruiter, then use the requested role, location and qualifications.
+- Record the actual company, duties, location, and disclosed salary range from the job detail; leave undisclosed conditions unknown.
+- Before messaging, applying or sharing personal information, show the user the company, role and material to be sent.
 
-## 完成核验
+## Completion
 
-记录实际观察到的页面及关键结果；任务未完成时说明阻塞原因。仅将实测操作路径写入设备对应的本地经验笔记。
+Record observed pages and the critical result. If blocked, report the actual reason. Store only verified device-specific navigation in local experience notes.

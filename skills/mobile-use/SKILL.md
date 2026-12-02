@@ -19,7 +19,7 @@ Read `android.md` or `ios.md` next to this file for platform-specific guidance. 
 - `mobile_launch_app(app: "微信")` uses a known name or identifier. Use `mobile_apps` for installed identifiers. Unknown/ambiguous names must be resolved, not guessed.
 - Set `observe: "tree"` (native UI) or `"ocr"` (custom-drawn text) on an action when the next decision needs it. Use `observe: "none"` for an intermediate known step. Do not follow a successful post-action observation with another identical one. Use `"screenshot"` or `"both"` only for a visual decision or ambiguity. If an observation fails after an action, inspect before retrying it.
 - `mobile_batch` runs up to 15 known steps (`tap`, `swipe`, `type_text`, `press_button`, `launch_app`, `wait`). Do not batch speculative navigation or uncertain submissions. Inspect the stopped step and only continue remaining work.
-- In codemode, batch only known steps or compare fresh text with a unique expected label before acting; stop if the result is ambiguous. Avoid streaming intermediate images to the main model when compact OCR or tree facts answer the question. Do not add a fixed multi-second wait after every tap; wait only for a known transition or an actually observed unfinished animation.
+- In codemode, batch known steps and make bounded fast decisions among fresh observed candidates. Use exact text matching when possible; for repeated game decisions use a configured classifier rather than a new main-model turn for each card. Stop if the state or target is ambiguous. Avoid streaming intermediate images to the main model when compact facts answer the question. Do not add a fixed multi-second wait after every tap; wait only for a known transition or an actually observed unfinished animation.
 - Verify the critical final result before reporting success.
 
 ## Reduce round trips for known text targets
@@ -35,6 +35,12 @@ text($tools->mobile_tap(['x' => $x, 'y' => $y, 'observe' => 'ocr', 'image' => 'n
 ```
 
 Use this pattern only for the intended, already authorized action. For native UI match `nodes` from `mobile_tree(image: "never")` instead. When the target is missing, inspect the latest screenshot; never substitute a guessed coordinate.
+
+## Fast decisions for interactive games
+
+When the user asks to play a game, read its app guide and any battle reference before beginning. Do not execute one screenshot/tool/model round trip per card. Use a main-model plan for genuinely new board states and fast codemode decisions for the legal choices that are already represented by observed state. Discover available classifiers with `$models->getAvailableOfType('classifier')`; the configured `typesafe/jev-latest` is a suitable fast vision/text option when available. Use one configured model, inspect its `stopReason` and selected choice, and hand back ambiguous or failed decisions instead of blindly proceeding.
+
+For a visual choice, `mobile_observe(mode: "ocr", image: "always")` inside codemode returns both OCR and an image block. Pass the image directly to an image-capable classifier in its `images` context; only return concise state/decision facts to the main model unless a new layout needs inspection. Classifiers select from explicit observed legal candidate IDs; coordinates and action steps come from the latest observed targets, never invented by a classifier. Batch a known plan, and reobserve when a draw, animation, dialog, or board change invalidates it. Limit any local decision cycle to a small number of steps and stop at uncertainty or user confirmation boundaries.
 
 ## App knowledge and experience
 

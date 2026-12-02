@@ -4,19 +4,19 @@ display: "微博"
 packages: ["com.sina.weibo"]
 aliases: ["Weibo"]
 ios_bundle_ids: ["com.sina.weibo"]
-description: "动态、话题与公开资料"
+description: "Posts, topics, and public profiles"
 ---
 
-# 微博
+# Weibo
 
-本指南按常用任务组织，不预设固定菜单或按钮位置。先通过当前设备观察实际界面；未在当前版本验证的导航路径不视为已知事实。
+This task guide does not assume a fixed menu or button layout. Observe the current device first; a navigation path not verified in the current version is not a known fact.
 
-## 操作要点
+## Task guidance
 
-- 按照作者、正文关键词或话题名定位目标帖子，检查作者身份和原帖链接。
-- 引用内容时区分原创、转发附言和评论，记录发布时间及可见互动数据。
-- 发布、转发、评论或关注前确认目标和文字，遇到平台限制时停止。
+- Locate the post by author, text or topic, and verify the author identity and actual source post.
+- Distinguish original content, repost comments and replies; record visible time and interaction metrics.
+- Confirm the target and contents before publishing, reposting, replying or following; stop at platform restrictions.
 
-## 完成核验
+## Completion
 
-记录实际观察到的页面及关键结果；任务未完成时说明阻塞原因。仅将实测操作路径写入设备对应的本地经验笔记。
+Record observed pages and the critical result. If blocked, report the actual reason. Store only verified device-specific navigation in local experience notes.

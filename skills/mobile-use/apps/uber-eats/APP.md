@@ -3,19 +3,19 @@ name: uber-eats
 display: "Uber Eats"
 packages: ["com.ubercab.eats"]
 aliases: ["UberEats"]
-description: "外卖查询与订单"
+description: "Restaurant search and orders"
 ---
 
 # Uber Eats
 
-本指南按常用任务组织，不预设固定菜单或按钮位置。先通过当前设备观察实际界面；未在当前版本验证的导航路径不视为已知事实。
+This task guide does not assume a fixed menu or button layout. Observe the current device first; a navigation path not verified in the current version is not a known fact.
 
-## 操作要点
+## Task guidance
 
-- 确认当前区域、配送地址和用户要寻找的商家或餐品；不使用猜测地址。
-- 比较餐品时记录名称、价格、数量、配送费用和预计时间，注明界面实际展示的币种。
-- 提交订单、修改配送信息或支付前核对商家、餐品、地址及总额，并让用户确认。
+- Confirm the region, delivery address and requested restaurant or product; never guess an address.
+- Record actual item names, quantities, prices, fees, estimated time and currency when comparing choices.
+- Obtain the user’s confirmation before submitting an order, changing delivery details or paying.
 
-## 完成核验
+## Completion
 
-记录实际观察到的页面及关键结果；任务未完成时说明阻塞原因。仅将实测操作路径写入设备对应的本地经验笔记。
+Record observed pages and the critical result. If blocked, report the actual reason. Store only verified device-specific navigation in local experience notes.

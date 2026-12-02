@@ -3,19 +3,19 @@ name: baijiahao
 display: "百家号"
 packages: ["com.baidu.baijia"]
 aliases: ["Baijiahao"]
-description: "内容创作者工作台"
+description: "Creator account and content dashboard"
 ---
 
-# 百家号
+# Baijiahao
 
-本指南按常用任务组织，不预设固定菜单或按钮位置。先通过当前设备观察实际界面；未在当前版本验证的导航路径不视为已知事实。
+This task guide does not assume a fixed menu or button layout. Observe the current device first; a navigation path not verified in the current version is not a known fact.
 
-## 操作要点
+## Task guidance
 
-- 先确认当前创作者账号及用户要做的是查看数据、编辑草稿还是发布内容。
-- 编辑已有内容前确认标题和素材；保留草稿，发布前核对全文和受众并取得明确确认。
-- 查看数据时记录统计区间和指标名称，区分展示量、阅读量与收益，缺失数据不要推测。
+- Identify the creator account and whether the task is reading analytics, editing a draft, or publishing.
+- For edits, verify the title and materials; preserve a draft until the user approves its final content and audience.
+- When reading analytics, report the actual metric names and date range. Do not infer missing views, engagement, or revenue.
 
-## 完成核验
+## Completion
 
-记录实际观察到的页面及关键结果；任务未完成时说明阻塞原因。仅将实测操作路径写入设备对应的本地经验笔记。
+Record observed pages and the critical result. If blocked, report the actual reason. Store only verified device-specific navigation in local experience notes.

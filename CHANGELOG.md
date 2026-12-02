@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1 (2026-12-02)
+
+- Surface app-specific guides upon selection and app changes; provide a dedicated Pokémon TCG Pocket battle guide with observed legal actions, codemode fast classifiers, visual-state handling and bounded turn plans.
+- Use English for internal app task guides, game decision prompts and messaging instructions while retaining localized app names and observed UI labels.
+
 ## 1.0.0 (2026-12-02)
 
 - Unified Android and iOS device operations with explicit device selection, app lookup and bounded batches.

@@ -4,19 +4,19 @@ display: "Chrome"
 packages: ["com.android.chrome"]
 aliases: ["Google Chrome","谷歌浏览器"]
 ios_bundle_ids: ["com.google.chrome.ios"]
-description: "浏览和网页资料查看"
+description: "Web browsing and source verification"
 ---
 
 # Chrome
 
-本指南按常用任务组织，不预设固定菜单或按钮位置。先通过当前设备观察实际界面；未在当前版本验证的导航路径不视为已知事实。
+This task guide does not assume a fixed menu or button layout. Observe the current device first; a navigation path not verified in the current version is not a known fact.
 
-## 操作要点
+## Task guidance
 
-- 明确目标网址或检索词；网页跳转后检查域名与页面标题，搜索列表不当作网页正文。
-- 提取网页内容时优先使用页面实际文字及来源链接；无法读取的动态内容再通过手机界面观察。
-- 遇到下载、登录、表单提交或权限请求时按用户授权处理，避免将私人表单数据写入共享笔记。
+- Use the requested URL or search terms. Confirm the domain and title after navigation; a search snippet is not the article itself.
+- Prefer actual page text and the original source URL for research; use screen observation for content not available by other authorized means.
+- Handle downloads, sign-in, forms and permission prompts only as authorized. Never put private form data into shared notes.
 
-## 完成核验
+## Completion
 
-记录实际观察到的页面及关键结果；任务未完成时说明阻塞原因。仅将实测操作路径写入设备对应的本地经验笔记。
+Record observed pages and the critical result. If blocked, report the actual reason. Store only verified device-specific navigation in local experience notes.

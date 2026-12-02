@@ -4,19 +4,19 @@ display: "知乎"
 packages: ["com.zhihu.android"]
 aliases: ["Zhihu"]
 ios_bundle_ids: ["com.zhihu.ios"]
-description: "问题、回答和文章"
+description: "Questions, answers, and articles"
 ---
 
-# 知乎
+# Zhihu
 
-本指南按常用任务组织，不预设固定菜单或按钮位置。先通过当前设备观察实际界面；未在当前版本验证的导航路径不视为已知事实。
+This task guide does not assume a fixed menu or button layout. Observe the current device first; a navigation path not verified in the current version is not a known fact.
 
-## 操作要点
+## Task guidance
 
-- 按问题标题或链接定位主题，确认用户需要的是哪个问题及哪些回答。
-- 整理回答时保留各自作者、发布时间和出处，区分论点、引用材料及个人观点。
-- 发布答案、评论或私信前展示稿件和目标，确认后检查是否实际发布。
+- Locate the exact question by title or link, then identify which answers the user requested.
+- Retain author, publication time and source for each answer; distinguish arguments, cited material and opinion.
+- Show the draft and destination before publishing an answer, comment or message, then verify actual publication.
 
-## 完成核验
+## Completion
 
-记录实际观察到的页面及关键结果；任务未完成时说明阻塞原因。仅将实测操作路径写入设备对应的本地经验笔记。
+Record observed pages and the critical result. If blocked, report the actual reason. Store only verified device-specific navigation in local experience notes.

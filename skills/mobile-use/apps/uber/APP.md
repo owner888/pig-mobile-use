@@ -3,19 +3,19 @@ name: uber
 display: "Uber"
 packages: ["com.ubercab"]
 aliases: ["优步"]
-description: "出行查询与行程管理"
+description: "Ride estimates and trips"
 ---
 
 # Uber
 
-本指南按常用任务组织，不预设固定菜单或按钮位置。先通过当前设备观察实际界面；未在当前版本验证的导航路径不视为已知事实。
+This task guide does not assume a fixed menu or button layout. Observe the current device first; a navigation path not verified in the current version is not a known fact.
 
-## 操作要点
+## Task guidance
 
-- 先确认城市、服务账户，以及用户想查询价格还是处理既有行程。
-- 预估出行时核对起终点、车型、报价及币种；动态价格注明查询时间。
-- 叫车、取消行程或支付产生实际费用，必须让用户核对后确认，不能只凭界面预测结果。
+- Confirm the city, service account and whether the task is a price inquiry or managing an existing trip.
+- For estimates verify the pickup, destination, vehicle type, price and currency; timestamp a changing fare.
+- Ordering, cancelling and payment affect the real world and may incur fees; let the user verify and confirm them.
 
-## 完成核验
+## Completion
 
-记录实际观察到的页面及关键结果；任务未完成时说明阻塞原因。仅将实测操作路径写入设备对应的本地经验笔记。
+Record observed pages and the critical result. If blocked, report the actual reason. Store only verified device-specific navigation in local experience notes.

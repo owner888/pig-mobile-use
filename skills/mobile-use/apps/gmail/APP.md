@@ -4,19 +4,19 @@ display: "Gmail"
 packages: ["com.google.android.gm"]
 aliases: ["Google Mail"]
 ios_bundle_ids: ["com.google.Gmail"]
-description: "邮件阅读及拟稿"
+description: "Email reading and drafting"
 ---
 
 # Gmail
 
-本指南按常用任务组织，不预设固定菜单或按钮位置。先通过当前设备观察实际界面；未在当前版本验证的导航路径不视为已知事实。
+This task guide does not assume a fixed menu or button layout. Observe the current device first; a navigation path not verified in the current version is not a known fact.
 
-## 操作要点
+## Task guidance
 
-- 先看当前邮箱账号，再根据发送者、主题和日期定位邮件；会话线程中分别识别各封邮件。
-- 整理邮件正文与附件时保留时间和发件人，敏感附件仅在用户要求时处理。
-- 发送、转发或回复前核对 To、Cc、Bcc、正文与附件；确认后检查发送状态，避免重复发送。
+- Confirm the active mailbox account and locate the message by sender, subject and date; distinguish messages within a thread.
+- Record the actual sender and time for content or attachments, and process sensitive attachments only when requested.
+- Before sending, forwarding or replying, verify To, Cc, Bcc, body and attachments. After confirmation, check sent status before repeating.
 
-## 完成核验
+## Completion
 
-记录实际观察到的页面及关键结果；任务未完成时说明阻塞原因。仅将实测操作路径写入设备对应的本地经验笔记。
+Record observed pages and the critical result. If blocked, report the actual reason. Store only verified device-specific navigation in local experience notes.

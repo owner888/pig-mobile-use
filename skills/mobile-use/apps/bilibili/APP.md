@@ -4,19 +4,19 @@ display: "哔哩哔哩"
 packages: ["tv.danmaku.bili"]
 aliases: ["B站","Bilibili"]
 ios_bundle_ids: ["tv.danmaku.bilianime"]
-description: "视频、直播与个人收藏"
+description: "Videos, live streams, and collections"
 ---
 
-# 哔哩哔哩
+# Bilibili
 
-本指南按常用任务组织，不预设固定菜单或按钮位置。先通过当前设备观察实际界面；未在当前版本验证的导航路径不视为已知事实。
+This task guide does not assume a fixed menu or button layout. Observe the current device first; a navigation path not verified in the current version is not a known fact.
 
-## 操作要点
+## Task guidance
 
-- 查视频时使用标题或创作者名称，并核对视频详情中的作者、时长和发布时间。
-- 整理观看记录或收藏时只读取指定列表，按可见条目整理；滚动后对重复条目去重。
-- 投稿、评论或投币等有账户状态变化的操作需明确目标及用户授权，结果以实际页面反馈为准。
+- Locate a video by its title or creator and check the author, duration, and publication date on the actual detail page.
+- For history or favorites, read only the requested list and deduplicate visible entries after scrolling.
+- Before posting, commenting, or changing account-linked engagement, confirm the exact target and authorization; use the actual page result as evidence.
 
-## 完成核验
+## Completion
 
-记录实际观察到的页面及关键结果；任务未完成时说明阻塞原因。仅将实测操作路径写入设备对应的本地经验笔记。
+Record observed pages and the critical result. If blocked, report the actual reason. Store only verified device-specific navigation in local experience notes.

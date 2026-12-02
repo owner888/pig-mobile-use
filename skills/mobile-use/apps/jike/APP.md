@@ -3,19 +3,19 @@ name: jike
 display: "即刻"
 packages: ["com.ruguoapp.jike"]
 aliases: ["Jike","即刻 App"]
-description: "动态与话题社区"
+description: "Posts and topic communities"
 ---
 
-# 即刻
+# Jike
 
-本指南按常用任务组织，不预设固定菜单或按钮位置。先通过当前设备观察实际界面；未在当前版本验证的导航路径不视为已知事实。
+This task guide does not assume a fixed menu or button layout. Observe the current device first; a navigation path not verified in the current version is not a known fact.
 
-## 操作要点
+## Task guidance
 
-- 根据用户给出的作者或话题关键词定位内容，区分原帖、转发和评论。
-- 整理动态时记录作者、公开时间、正文和来源界面，不依据推荐顺序推断热度。
-- 发表动态、回复或关注前确认内容和目标，完成后核对可见反馈。
+- Find the requested creator or topic and distinguish original posts, reposts and comments.
+- Record visible author, time, content and source rather than inferring popularity from the feed order.
+- Confirm content and target before posting, replying or following, then verify the visible result.
 
-## 完成核验
+## Completion
 
-记录实际观察到的页面及关键结果；任务未完成时说明阻塞原因。仅将实测操作路径写入设备对应的本地经验笔记。
+Record observed pages and the critical result. If blocked, report the actual reason. Store only verified device-specific navigation in local experience notes.

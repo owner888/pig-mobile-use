@@ -4,19 +4,19 @@ display: "微信"
 packages: ["com.tencent.mm"]
 aliases: ["WeChat","Weixin"]
 ios_bundle_ids: ["com.tencent.xin"]
-description: "联系人、会话和内容"
+description: "Contacts, conversations, and content"
 ---
 
-# 微信
+# WeChat
 
-本指南按常用任务组织，不预设固定菜单或按钮位置。先通过当前设备观察实际界面；未在当前版本验证的导航路径不视为已知事实。
+This task guide does not assume a fixed menu or button layout. Observe the current device first; a navigation path not verified in the current version is not a known fact.
 
-## 操作要点
+## Task guidance
 
-- 查找会话时先确认账号；同名联系人通过资料和对话上下文核对，不按头像猜测收件人。
-- 阅读指定会话时记录实际可见的消息顺序、发送人和时间；长内容打开后再总结。
-- 回复、转发、分享或联系人变更前核对对象和内容；涉及支付或账户认证时交给用户。
+- Confirm the account before locating a chat. Disambiguate same-name contacts using profile and conversation context, not avatar guesses.
+- Record actual visible message order, sender and time; open long content before summarizing it.
+- Check destination and contents before replying, forwarding, sharing or changing contacts. Hand payment and authentication to the user.
 
-## 完成核验
+## Completion
 
-记录实际观察到的页面及关键结果；任务未完成时说明阻塞原因。仅将实测操作路径写入设备对应的本地经验笔记。
+Record observed pages and the critical result. If blocked, report the actual reason. Store only verified device-specific navigation in local experience notes.

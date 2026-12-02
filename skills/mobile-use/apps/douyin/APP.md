@@ -4,19 +4,19 @@ display: "抖音"
 packages: ["com.ss.android.ugc.aweme"]
 aliases: ["Douyin"]
 ios_bundle_ids: ["com.ss.iphone.ugc.Aweme"]
-description: "视频及创作者资料"
+description: "Videos and creator profiles"
 ---
 
-# 抖音
+# Douyin
 
-本指南按常用任务组织，不预设固定菜单或按钮位置。先通过当前设备观察实际界面；未在当前版本验证的导航路径不视为已知事实。
+This task guide does not assume a fixed menu or button layout. Observe the current device first; a navigation path not verified in the current version is not a known fact.
 
-## 操作要点
+## Task guidance
 
-- 用明确的作品标题、作者名称或用户给出的分享地址定位目标，核对作品与账号。
-- 整理视频列表时记录可见标题、作者及公开时间；动态内容和不同账户的结果可能不同。
-- 点赞、评论、关注或发布前确认具体对象与用户意图；遇到限制或验证提示立即停止。
+- Locate the requested work using its title, creator or supplied share link; verify the work and account before acting.
+- When collecting video facts, record the visible title, author and date; recommended items vary by account.
+- Confirm the specific work and user intent before liking, commenting, following or publishing. Stop at platform limits or verification prompts.
 
-## 完成核验
+## Completion
 
-记录实际观察到的页面及关键结果；任务未完成时说明阻塞原因。仅将实测操作路径写入设备对应的本地经验笔记。
+Record observed pages and the critical result. If blocked, report the actual reason. Store only verified device-specific navigation in local experience notes.

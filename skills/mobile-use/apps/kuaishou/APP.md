@@ -4,19 +4,19 @@ display: "快手"
 packages: ["com.smile.gifmaker"]
 aliases: ["Kuaishou"]
 ios_bundle_ids: ["com.jiangjia.gif"]
-description: "短视频与直播"
+description: "Short videos and live streams"
 ---
 
-# 快手
+# Kuaishou
 
-本指南按常用任务组织，不预设固定菜单或按钮位置。先通过当前设备观察实际界面；未在当前版本验证的导航路径不视为已知事实。
+This task guide does not assume a fixed menu or button layout. Observe the current device first; a navigation path not verified in the current version is not a known fact.
 
-## 操作要点
+## Task guidance
 
-- 定位作品时核对作者和实际内容，避免因同名账号选择错误。
-- 读取播放、点赞或评论数字时同时记录页面所标注的指标；不断更新的数字注明观察时间。
-- 涉及直播互动、礼物、购物或作品发布时按用户明确授权处理，支付环节交给用户。
+- Identify the target creator and actual video, not merely a similar account name.
+- When reading engagement numbers, retain the displayed metric name and observation time.
+- For live interactions, gifts, shopping or publication, follow the explicit task authorization and hand payment to the user.
 
-## 完成核验
+## Completion
 
-记录实际观察到的页面及关键结果；任务未完成时说明阻塞原因。仅将实测操作路径写入设备对应的本地经验笔记。
+Record observed pages and the critical result. If blocked, report the actual reason. Store only verified device-specific navigation in local experience notes.
