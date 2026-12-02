@@ -23,12 +23,14 @@ final class Extension
     private bool $busy = false;
 
     private readonly AdbClient $adb;
+    private readonly Android\Helper $androidHelper;
     private readonly Phone $iphone;
     private readonly DeviceManager $devices;
 
     private function __construct()
     {
         $this->adb = new AdbClient();
+        $this->androidHelper = new Android\Helper($this->adb);
         $this->iphone = new Phone();
         $this->devices = new DeviceManager($this->adb);
     }
@@ -45,7 +47,7 @@ final class Extension
                 promptGuidelines: $tool->promptGuidelines, defaultActive: false,
             ));
         };
-        Android\Extension::register($pig, $collect);
+        Android\Extension::register($pig, $collect, $self->adb, $self->androidHelper);
         Ios\Extension::register($pig, $collect, $self->iphone);
         $self->registerMobileTools($pig);
         $pig->registerCommand('mobile', static function (string $args, $ctx) use ($self): void {
@@ -62,20 +64,36 @@ final class Extension
                     $ctx->ui->notify(self::json(self::facts($result)));
                     return;
                 }
+                if (in_array(trim($args), ['background', 'background off'], true)) {
+                    $off = trim($args) === 'background off';
+                    $result = $self->exclusive(function () use ($self, $off): AgentToolResult {
+                        $device = $self->requireSelected();
+                        if ($device['platform'] !== 'android') {
+                            throw new RuntimeException('Background screen is Android only.');
+                        }
+                        $serial = $device['device'];
+                        $id = $self->androidHelper->existingScreen($serial);
+                        return self::result($off
+                            ? ['device' => $serial, 'released' => $self->androidHelper->releaseBackground($serial)]
+                            : ['device' => $serial, 'display' => $id]);
+                    });
+                    $ctx->ui->notify(self::json(self::facts($result)));
+                    return;
+                }
                 if (trim($args) === 'screenshot') {
                     $result = $self->exclusive(fn () => $self->observe('slash', ['mode' => 'screenshot']));
                     $ctx->ui->notify(self::json(self::facts($result)));
                     return;
                 }
                 if (!in_array(trim($args), ['', 'status', 'devices'], true)) {
-                    $ctx->ui->notify('Usage: /mobile status | devices | screenshot | ios help. Platform-specific commands: /android, /iphone.', 'warning');
+                    $ctx->ui->notify('Usage: /mobile status | devices | screenshot | background [off] | ios help. Platform-specific commands: /android, /iphone.', 'warning');
                     return;
                 }
                 $ctx->ui->notify(self::json($self->devices->discover() + ['selected' => $self->selected]));
             } catch (RuntimeException | \JsonException $error) {
                 $ctx->ui->notify($error->getMessage(), 'error');
             }
-        }, 'Mobile devices, screenshot and independent iOS setup (ios help)');
+        }, 'Mobile devices, screenshot, background screen and iOS setup (ios help)');
     }
 
     private function registerMobileTools(ExtensionApi $pig): void

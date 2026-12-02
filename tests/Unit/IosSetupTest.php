@@ -130,6 +130,22 @@ final class IosSetupTest extends TestCase
         }
     }
 
+    public function testOperationLockIsReleasedWhileSpawnedProcessIsRunning(): void
+    {
+        $file = $this->root . '/operation.lock';
+        $process = Config::withLock($file, static function () {
+            return proc_open([PHP_BINARY, '-r', 'usleep(2000000);'], [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+        });
+        self::assertIsResource($process);
+        try {
+            self::assertTrue(proc_get_status($process)['running']);
+            self::assertSame('available', Config::withLock($file, static fn () => 'available'));
+        } finally {
+            proc_terminate($process);
+            proc_close($process);
+        }
+    }
+
     public function testUnmanagedPidRecordCannotBeStopped(): void
     {
         $config = new Config(root: $this->root);

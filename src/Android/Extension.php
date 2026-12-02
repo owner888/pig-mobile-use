@@ -31,10 +31,10 @@ final class Extension
         return (string) json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
-    public static function register(ExtensionApi $pig, ?\Closure $registerTool = null): void
+    public static function register(ExtensionApi $pig, ?\Closure $registerTool = null, ?AdbClient $adb = null, ?Helper $helper = null): void
     {
         $registerTool ??= $pig->registerTool(...);
-        $adb = new AdbClient();
+        $adb ??= new AdbClient();
         ScreenCapture::useDirectory($pig->artifactsDirectory(...));
         /**
          * Each screen's pixel-to-point ratio, by display id: the coordinates the model sees on it
@@ -55,7 +55,7 @@ final class Extension
 
             return $scales[$key];
         };
-        $helper = new Helper($adb);
+        $helper ??= new Helper($adb);
 
         /** The `screen` parameter the screen tools share. */
         $screenParam = [
@@ -160,18 +160,29 @@ final class Extension
                 }
 
                 if ($sub === 'background') {
-                if ($param === 'off') {
-                    $released = $helper->releaseBackground(null);
-                    $ctx->ui->notify($released ? 'Closed the background screen and the app on it.' : 'There is no background screen.');
+                    $parts = preg_split('/\s+/', $param, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                    $off = ($parts[0] ?? '') === 'off';
+                    $serial = $off ? ($parts[1] ?? null) : ($parts[0] ?? null);
+                    if ($serial === null) {
+                        $online = array_values(array_filter($adb->devices(), static fn ($d) => $d['state'] === 'device'));
+                        if (count($online) !== 1) {
+                            $ctx->ui->notify('Specify the Android serial: /android background [off] <serial>.', 'warning');
+                            return;
+                        }
+                        // An opt-in platform tool may have used the default (null) session key.
+                        $serial = $helper->existingScreen(null) !== null ? null : $online[0]['serial'];
+                    }
+                    if ($off) {
+                        $released = $helper->releaseBackground($serial);
+                        $ctx->ui->notify($released ? 'Closed the background screen and the app on it.' : 'There is no background screen.');
+                        return;
+                    }
+                    $id = $helper->existingScreen($serial);
+                    $ctx->ui->notify($id === null
+                        ? 'No background screen. Open an app with mobile_launch_app(screen="background").'
+                        : "Background screen: display {$id}. `/mobile background off` closes it for the selected device.");
                     return;
                 }
-
-                $id = $helper->existingScreen(null);
-                $ctx->ui->notify($id === null
-                    ? 'No background screen. The model opens one with android_launch_app(screen="background").'
-                    : "Background screen: display {$id}. `/android background off` closes it; the helper also exits after 15 minutes unused.");
-                return;
-            }
 
             $ctx->ui->notify("Unknown command '/android {$sub}'. Available: /android status | connect <ip:port> | screenshot | background [off]", 'warning');
             }

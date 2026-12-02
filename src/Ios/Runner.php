@@ -93,11 +93,9 @@ final class Runner
             }
             if ($build['kind'] === 'simulator') {
                 foreach ([$build['port'], $build['mjpeg_port']] as $port) {
-                    $probe = @stream_socket_server('tcp://127.0.0.1:' . $port, $errno, $error);
-                    if ($probe === false) {
+                    if (!self::portAvailable($port)) {
                         throw new RuntimeException('Simulator WDA port ' . $port . ' is already in use; refusing to attach to an unrelated server.');
                     }
-                    fclose($probe);
                 }
             }
             $argv = ['nohup', 'env', ...self::environment($build), ...self::command($build)];
@@ -129,6 +127,15 @@ final class Runner
             if ($this->running() !== null) {
                 throw new RuntimeException('WDA is still stopping. Inspect status before starting again.');
             }
+            // XCTest's runner app can finish shutting down after xcodebuild exits on both
+            // real devices and simulators. Wait for its listeners before allowing restart.
+            $deadline = microtime(true) + 10.0;
+            while ($this->portsBusy()) {
+                if (microtime(true) >= $deadline) {
+                    throw new RuntimeException('The owned xcodebuild exited, but WDA ports are still closing. Inspect status before restarting.');
+                }
+                usleep(200_000);
+            }
             @unlink($this->pidFile());
             return true;
         });
@@ -146,6 +153,37 @@ final class Runner
         if (!is_file($file)) { return ''; }
         [$exit, $out] = Process::run(['tail', '-n', '80', $file], timeout: 3.0, maxBuffer: 128 * 1024);
         return $exit === 0 ? $out : '';
+    }
+
+    private function portsBusy(): bool
+    {
+        $ports = [$this->config->devicePort(), (int) ($this->config->values()['mjpeg_port'] ?? 9100)];
+        if ($this->config->kind() === 'simulator') {
+            return array_filter($ports, static fn (int $port): bool => !self::portAvailable($port)) !== [];
+        }
+        try {
+            $device = (new Wda($this->config))->device();
+        } catch (RuntimeException) {
+            return false; // Disconnected selected device: no local service to wait for.
+        }
+        foreach ($ports as $port) {
+            try {
+                $stream = Usbmux::connect($device['device_id'], $port, 0.7);
+                fclose($stream);
+                return true;
+            } catch (RuntimeException) {
+                // No listener at this selected phone's port.
+            }
+        }
+        return false;
+    }
+
+    private static function portAvailable(int $port): bool
+    {
+        $probe = @stream_socket_server('tcp://127.0.0.1:' . $port, $errno, $error);
+        if ($probe === false) { return false; }
+        fclose($probe);
+        return true;
     }
 
     private static function identity(int $pid): ?array

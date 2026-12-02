@@ -40,7 +40,7 @@ pig install git:github.com/owner888/pig-mobile-use
 
 安装 Android platform-tools（`adb`），打开 USB 调试并信任电脑。无线调试需先完成设备配对，再用 `mobile_connect(address: "<host>:<port>")`。`ADB_PATH`、`FFMPEG_PATH` 可指定程序路径，FFmpeg 用于可选的 H.264 硬件截图。
 
-Android 12+ 支持随包附带的 Java 小助手（控件树、Unicode 输入和虚拟副屏）。用 `mobile_launch_app(app: "微信", screen: "background")` 打开副屏应用，后续操作均指定该屏幕。副屏有独立坐标。`/android background off` 关闭默认设备上的副屏（仅在一台 Android 设备连接时使用），小助手空闲 15 分钟也会退出。系统界面及认证可能需要用户在主屏处理。修改 helper 后使用 `ANDROID_HOME=<sdk> helper/build.sh` 重新编译 DEX。
+Android 12+ 支持随包附带的 Java 小助手（控件树、Unicode 输入和虚拟副屏）。用 `mobile_launch_app(app: "微信", screen: "background")` 打开副屏应用，后续操作均指定该屏幕。副屏有独立坐标。`/mobile background` 查看已选设备的副屏，`/mobile background off` 关闭该副屏，小助手空闲 15 分钟也会退出。系统界面及认证可能需要用户在主屏处理。修改 helper 后使用 `ANDROID_HOME=<sdk> helper/build.sh` 重新编译 DEX。
 
 ## iOS 配置 WDA
 

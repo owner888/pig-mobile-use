@@ -8,8 +8,8 @@ use RuntimeException;
 
 /**
  * WebDriverAgent on the phone, over HTTP: through a usbmuxd tunnel to its port on the phone, or
- * over TCP when `IPHONE_WDA_URL` says where it is (WDA over Wi-Fi, a simulator). One connection a
- * request (`Connection: close`), which is what WDA's server expects anyway.
+ * over TCP for a simulator or an explicit `IPHONE_WDA_URL`. Each request uses its own connection
+ * and reads the complete framed HTTP response without waiting for the server to close it.
  *
  * Coordinates are iPhone points throughout; converting from what the model sees is the caller's.
  */
@@ -92,7 +92,7 @@ final class Wda
         $stream = $this->open(min($timeout, 5.0));
         try {
             Wire::write($stream, $head . "\r\n" . $body, $timeout);
-            $raw = Wire::readAll($stream, $timeout);
+            $raw = Wire::readHttpResponse($stream, $timeout);
         } finally {
             fclose($stream);
         }

@@ -602,16 +602,65 @@ final class AdbClient
     }
 
     /**
-     * The app on top of one display — the main screen's is `currentFocus()`; this one reads the
-     * activity stack, which lists every display.
+     * The foreground app on one display, using its own window section before activity fallback.
      *
      * @return array{package: string, activity: string}|null
      */
     public function displayFocus(int $display, ?string $serial = null): ?array
     {
+        $windows = $this->executeShell('dumpsys window displays', $serial, 20);
+        if ($windows['exit'] === 0) {
+            $focus = self::parseWindowDisplayFocus($windows['stdout'], $display);
+            if ($focus !== null) {
+                return $focus;
+            }
+        }
         $res = $this->executeShell('dumpsys activity activities', $serial, 20);
+        if ($res['exit'] === 0) {
+            $focus = self::parseDisplayFocus($res['stdout'], $display);
+            if ($focus !== null) {
+                return $focus;
+            }
+        }
+        // Older OS/vendor dumps may omit display sections. Never pick the first of several
+        // focus records: that could be the background display rather than the main screen.
+        if ($display === 0) {
+            $legacy = $this->executeShell('dumpsys window | grep -E "mCurrentFocus|mFocusedApp"', $serial);
+            return $legacy['exit'] === 0 ? self::parseSingleWindowFocus($legacy['stdout']) : null;
+        }
+        return null;
+    }
 
-        return $res['exit'] === 0 ? self::parseDisplayFocus($res['stdout'], $display) : null;
+    /** Focus records are scoped to the Display: mDisplayId=N section. */
+    public static function parseWindowDisplayFocus(string $dump, int $display): ?array
+    {
+        $sections = preg_split('/^[ \t]*Display:\s*mDisplayId=(\d+)\b/m', $dump, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [];
+        for ($i = 1; $i + 1 < count($sections); $i += 2) {
+            if ((int) $sections[$i] === $display) {
+                return self::parseSingleWindowFocus($sections[$i + 1]);
+            }
+        }
+        return null;
+    }
+
+    /** Prefer the actual focused window; refuse ambiguous records without display context. */
+    public static function parseSingleWindowFocus(string $dump): ?array
+    {
+        foreach (['mCurrentFocus', 'mFocusedApp'] as $field) {
+            preg_match_all('/^[ \t]*' . $field . '\s*=\s*[^\r\n]*?\s([\w.]+)\/([\w.$]+)(?=[\s}])/m', $dump, $matches, PREG_SET_ORDER);
+            $found = [];
+            foreach ($matches as $match) {
+                $activity = str_starts_with($match[2], '.') ? $match[1] . $match[2] : $match[2];
+                $found[$match[1] . '/' . $activity] = ['package' => $match[1], 'activity' => $activity];
+            }
+            if (count($found) > 1) {
+                return null;
+            }
+            if ($found !== []) {
+                return reset($found);
+            }
+        }
+        return null;
     }
 
     /**
@@ -668,17 +717,7 @@ final class AdbClient
      */
     public function currentFocus(?string $serial = null): ?array
     {
-        $res = $this->executeShell('dumpsys window | grep -E "mCurrentFocus|mFocusedApp"', $serial);
-        if ($res['exit'] !== 0) {
-            return null;
-        }
-
-        // e.g. "mCurrentFocus=Window{... u0 com.android.settings/com.android.settings.Settings}"
-        if (preg_match('/([a-zA-Z0-9._]+)\/([a-zA-Z0-9._]+)/', $res['stdout'], $m)) {
-            return ['package' => $m[1], 'activity' => $m[2]];
-        }
-
-        return null;
+        return $this->displayFocus(0, $serial);
     }
 
     /**

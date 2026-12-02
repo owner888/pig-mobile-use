@@ -90,6 +90,77 @@ final class Wire
         }
     }
 
+    /**
+     * Read one framed HTTP response, not the lifetime of its connection. WDA may leave the
+     * socket open even after sending Content-Length bytes. A single deadline covers the headers
+     * and body, including chunked responses. Close-delimited responses still work.
+     *
+     * @param resource $stream
+     */
+    public static function readHttpResponse($stream, float $timeout): string
+    {
+        $deadline = microtime(true) + $timeout;
+        $raw = '';
+        $readMore = static function () use ($stream, $deadline, &$raw): bool {
+            while (true) {
+                $chunk = @fread($stream, 65536);
+                if ($chunk === false || ($chunk === '' && feof($stream))) { return false; }
+                if ($chunk !== '') {
+                    $raw .= $chunk;
+                    if (strlen($raw) > 128 * 1024 * 1024) {
+                        throw new RuntimeException('WDA HTTP response exceeds the allowed size.');
+                    }
+                    return true;
+                }
+                self::wait($stream, false, $deadline);
+            }
+        };
+        while (($split = strpos($raw, "\r\n\r\n")) === false) {
+            if (strlen($raw) > 65536) { throw new RuntimeException('WDA HTTP headers are too large.'); }
+            if (!$readMore()) { return $raw; }
+        }
+        if ($split > 65536) { throw new RuntimeException('WDA HTTP headers are too large.'); }
+        $headers = substr($raw, 0, $split);
+        $bodyStart = $split + 4;
+        $need = static function (int $length) use (&$raw, $readMore): void {
+            while (strlen($raw) < $length) {
+                if (!$readMore()) { throw new RuntimeException('WDA closed an incomplete HTTP response.'); }
+            }
+        };
+        if (preg_match('/^transfer-encoding:[ \t]*[^\r\n]*\bchunked\b/im', $headers) === 1) {
+            $offset = $bodyStart;
+            while (true) {
+                while (($line = strpos($raw, "\r\n", $offset)) === false) {
+                    if (!$readMore()) { throw new RuntimeException('Incomplete WDA HTTP chunk header.'); }
+                }
+                $hex = trim(explode(';', substr($raw, $offset, $line - $offset), 2)[0]);
+                if (!ctype_xdigit($hex) || strlen($hex) > 8) { throw new RuntimeException('Invalid WDA HTTP chunk length.'); }
+                $size = (int) hexdec($hex);
+                $offset = $line + 2;
+                if ($size === 0) {
+                    $need($offset + 2);
+                    if (substr($raw, $offset, 2) === "\r\n") { return substr($raw, 0, $offset + 2); }
+                    while (($trailers = strpos($raw, "\r\n\r\n", $offset)) === false) {
+                        if (!$readMore()) { throw new RuntimeException('Incomplete WDA HTTP chunk trailers.'); }
+                    }
+                    return substr($raw, 0, $trailers + 4);
+                }
+                if ($size > 128 * 1024 * 1024) { throw new RuntimeException('WDA HTTP chunk exceeds the allowed size.'); }
+                $need($offset + $size + 2);
+                if (substr($raw, $offset + $size, 2) !== "\r\n") { throw new RuntimeException('Invalid WDA HTTP chunk terminator.'); }
+                $offset += $size + 2;
+            }
+        }
+        if (preg_match('/^content-length:[ \t]*(\d+)[ \t]*\r?$/im', $headers, $length) === 1) {
+            $size = (int) $length[1];
+            if ($size > 128 * 1024 * 1024) { throw new RuntimeException('WDA HTTP response exceeds the allowed size.'); }
+            $need($bodyStart + $size);
+            return substr($raw, 0, $bodyStart + $size);
+        }
+        while ($readMore()) { /* No framing headers: the server closes to delimit the response. */ }
+        return $raw;
+    }
+
     /** @param resource $stream */
     private static function wait($stream, bool $forWriting, float $deadline): void
     {

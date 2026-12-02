@@ -33,6 +33,8 @@ final class MobileExtensionTest extends TestCase
         $ui = new \Pig\CodingAgent\Test\Extensions\NoticingUi();
         ($extension->api->commands()['mobile']->handler)('ios help', new \Pig\CodingAgent\Extensions\ExtensionContext($root, ui: $ui, hasUi: true));
         self::assertStringContainsString('/mobile ios devices', implode("\n", $ui->notices));
+        ($extension->api->commands()['mobile']->handler)('background off', new \Pig\CodingAgent\Extensions\ExtensionContext($root, ui: $ui, hasUi: true));
+        self::assertStringContainsString('Call mobile_ready', implode("\n", $ui->notices), 'release requires a selected device');
         $this->expectExceptionMessage('Call mobile_ready');
         ($tap->execute)('test', ['x' => 10, 'y' => 10]);
     }

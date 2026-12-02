@@ -288,6 +288,7 @@ final class Helper
                 $again = self::trySend($port, ['token' => $session['token'], 'cmd' => 'ping'], 3.0);
 
                 if (($again['ok'] ?? false) === true && ($again['version'] ?? null) === self::VERSION) {
+                    $this->clearOldForwards($serial, $port);
                     return $this->sessions[$key] = ['port' => $port, 'token' => $session['token']];
                 }
             }
@@ -328,6 +329,8 @@ final class Helper
         }
 
         $this->adb->executeShell('pkill -f ' . self::MAIN_CLASS, $serial);
+        // The previous helper is gone; its forwards no longer belong to a live session.
+        $this->clearOldForwards($serial);
 
         $token = bin2hex(random_bytes(16));
         $start = $this->adb->executeShell(self::startCommand($token), $serial);
@@ -375,6 +378,35 @@ final class Helper
         }
 
         return (int) $value;
+    }
+
+    /** Remove only forwards for this device and this helper, preserving the current port. */
+    private function clearOldForwards(?string $serial, ?int $keepPort = null): void
+    {
+        $target = $serial ?? $this->adb->defaultSerial();
+        if ($target === null || $target === '') {
+            $online = array_values(array_filter($this->adb->devices(), static fn ($d) => $d['state'] === 'device'));
+            if (count($online) !== 1) { return; }
+            $target = $online[0]['serial'];
+        }
+        $list = $this->adb->executeAdb(['forward', '--list'], $target);
+        if ($list['exit'] !== 0) { return; }
+        foreach (self::obsoleteForwards($list['stdout'], $target, $keepPort) as $local) {
+            $this->adb->executeAdb(['forward', '--remove', $local], $target);
+        }
+    }
+
+    public static function obsoleteForwards(string $stdout, string $serial, ?int $keepPort = null): array
+    {
+        $obsolete = [];
+        foreach (preg_split('/\R/', $stdout) ?: [] as $line) {
+            $fields = preg_split('/\s+/', trim($line)) ?: [];
+            if (count($fields) !== 3 || $fields[0] !== $serial || $fields[2] !== 'localabstract:' . self::SOCKET) { continue; }
+            if (preg_match('/\Atcp:(\d+)\z/', $fields[1], $m) === 1 && (int) $m[1] !== $keepPort) {
+                $obsolete[] = $fields[1];
+            }
+        }
+        return array_values(array_unique($obsolete));
     }
 
     /** A local port forwarded to the helper's socket; adb picks the port. */

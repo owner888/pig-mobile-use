@@ -40,7 +40,7 @@ All screen coordinates are in the returned screenshot's pixels. Actions can requ
 
 Install Android platform-tools (`adb`), enable USB debugging and trust the computer. For wireless debugging, pair the device first, then `mobile_connect(address: "<host>:<port>")`. `ADB_PATH` and `FFMPEG_PATH` override executable locations. FFmpeg is optional (hardware H.264 screenshot capture).
 
-Android 12+ supports the bundled Java helper for view trees, Unicode input and a separate virtual display. Use `mobile_launch_app(app: "微信", screen: "background")`, then specify `screen: "background"` on every operation for that display. It has its own coordinates. `/android background off` releases it on the default device (use only when one Android device is connected). The helper exits after 15 minutes idle. Some system interfaces and authentication require the person's main screen. Build the bundled DEX after changing the helper with `ANDROID_HOME=<sdk> helper/build.sh`.
+Android 12+ supports the bundled Java helper for view trees, Unicode input and a separate virtual display. Use `mobile_launch_app(app: "微信", screen: "background")`, then specify `screen: "background"` on every operation for that display. It has its own coordinates. `/mobile background` shows the selected device's virtual display; `/mobile background off` releases it. The helper exits after 15 minutes idle. Some system interfaces and authentication require the person's main screen. Build the bundled DEX after changing the helper with `ANDROID_HOME=<sdk> helper/build.sh`.
 
 ## Setting up WDA (iOS)
 

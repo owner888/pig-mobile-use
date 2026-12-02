@@ -226,12 +226,16 @@ final class Config
         if ($lock === false) {
             throw new RuntimeException('Cannot open operation lock.');
         }
+        $acquired = false;
         try {
-            if (!flock($lock, LOCK_EX | LOCK_NB)) {
+            if (!($acquired = flock($lock, LOCK_EX | LOCK_NB))) {
                 throw new RuntimeException('Another WDA management operation is running.');
             }
             return $operation();
         } finally {
+            // A detached xcodebuild can inherit the file descriptor. Explicit unlock releases
+            // the operation lock even while that running child still holds the open file.
+            if ($acquired) { flock($lock, LOCK_UN); }
             fclose($lock);
         }
     }
