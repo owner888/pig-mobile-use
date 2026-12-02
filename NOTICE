@@ -1,0 +1,15 @@
+pig-mobile-use
+
+Copyright 2026 owner888
+
+Third-party acknowledgements:
+
+helper/src/pig/androiduse/helper/ShellContext.java builds the shell context the way
+scrcpy (https://github.com/Genymobile/scrcpy, Apache-2.0) made known.
+
+iOS PHP driver
+Copyright 2026 owner888
+MIT License: licenses/ios-driver-MIT.txt.
+
+WebDriverAgent (https://github.com/appium/WebDriverAgent, BSD-3-Clause) is an
+external component downloaded at device setup; its source is not bundled here.

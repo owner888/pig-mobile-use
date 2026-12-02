@@ -1,0 +1,432 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PigMobileUse;
+
+use Closure;
+use Pig\Agent\AgentToolResult;
+use Pig\Ai\ImageContent;
+use Pig\Ai\TextContent;
+use Pig\CodingAgent\Extensions\ExtensionApi;
+use Pig\CodingAgent\Extensions\ToolDefinition;
+use PigMobileUse\Android\AdbClient;
+use PigMobileUse\Ios\Phone;
+use RuntimeException;
+
+/** One public tool set, backed by the existing platform implementations. */
+final class Extension
+{
+    /** @var array<string, ToolDefinition> */
+    private array $drivers = [];
+    private ?array $selected = null;
+    private bool $busy = false;
+
+    private readonly AdbClient $adb;
+    private readonly Phone $iphone;
+    private readonly DeviceManager $devices;
+
+    private function __construct()
+    {
+        $this->adb = new AdbClient();
+        $this->iphone = new Phone();
+        $this->devices = new DeviceManager($this->adb);
+    }
+
+    public static function register(ExtensionApi $pig): void
+    {
+        $self = new self();
+        $collect = static function (ToolDefinition $tool) use ($self, $pig): void {
+            $self->drivers[$tool->name] = $tool;
+            // Platform-specific tools are available on explicit opt-in.
+            $pig->registerTool(new ToolDefinition(
+                name: $tool->name, label: $tool->label, description: $tool->description,
+                parameters: $tool->parameters, execute: $tool->execute,
+                promptGuidelines: $tool->promptGuidelines, defaultActive: false,
+            ));
+        };
+        Android\Extension::register($pig, $collect);
+        Ios\Extension::register($pig, $collect, $self->iphone);
+        $self->registerMobileTools($pig);
+        $pig->registerCommand('mobile', static function (string $args, $ctx) use ($self): void {
+            try {
+                if (preg_match('/^ios(?:\s+(.*))?$/s', trim($args), $match)) {
+                    $command = $match[1] ?? '';
+                    $result = $self->exclusive(function () use ($self, $command): AgentToolResult {
+                        [$operation] = Ios\SetupCommand::parse($command);
+                        if (in_array($operation, ['setup', 'build', 'update', 'start', 'stop', 'restart'], true) && ($self->selected['platform'] ?? null) === 'ios') {
+                            $self->selected = null;
+                        }
+                        return self::result((new Ios\SetupCommand($self->devices))->execute($command));
+                    });
+                    $ctx->ui->notify(self::json(self::facts($result)));
+                    return;
+                }
+                if (trim($args) === 'screenshot') {
+                    $result = $self->exclusive(fn () => $self->observe('slash', ['mode' => 'screenshot']));
+                    $ctx->ui->notify(self::json(self::facts($result)));
+                    return;
+                }
+                if (!in_array(trim($args), ['', 'status', 'devices'], true)) {
+                    $ctx->ui->notify('Usage: /mobile status | devices | screenshot | ios help. Platform-specific commands: /android, /iphone.', 'warning');
+                    return;
+                }
+                $ctx->ui->notify(self::json($self->devices->discover() + ['selected' => $self->selected]));
+            } catch (RuntimeException | \JsonException $error) {
+                $ctx->ui->notify($error->getMessage(), 'error');
+            }
+        }, 'Mobile devices, screenshot and independent iOS setup (ios help)');
+    }
+
+    private function registerMobileTools(ExtensionApi $pig): void
+    {
+        $tool = function (string $name, string $description, array $properties, array $required, Closure $execute) use ($pig): void {
+            $pig->registerTool(new ToolDefinition(
+                name: 'mobile_' . $name,
+                label: 'Mobile ' . ucwords(str_replace('_', ' ', $name)),
+                description: $description,
+                parameters: ['type' => 'object', 'properties' => $properties, 'required' => $required],
+                execute: fn (string $id, array $params) => $this->exclusive(fn () => $execute($id, $params)),
+            ));
+        };
+        $screen = ['type' => 'string', 'enum' => ['main', 'background'], 'description' => 'Default main. Background is Android only; open an app there first and keep specifying background.'];
+        $observe = ['type' => 'string', 'enum' => ['none', 'screenshot', 'tree', 'both'], 'description' => 'Observation after action, default none.'];
+        $platform = ['type' => 'string', 'enum' => ['android', 'ios']];
+        $maxNodes = ['type' => 'integer', 'minimum' => 1, 'maximum' => 200];
+        $action = ['screen' => $screen, 'observe' => $observe];
+        $tool('devices', 'List available Android and iOS devices without changing the screen.', [], [], fn () => self::result($this->devices->discover() + ['selected' => $this->selected]));
+        $tool('ready', 'Select a device and check readiness before a task. Specify platform/device if ambiguous. iOS starts its configured WDA build if needed. If locked, ask the person to unlock; do not act until ready=true.', [
+            'platform' => $platform, 'device' => ['type' => 'string'], 'screenshot' => ['type' => 'boolean', 'description' => 'Include a screenshot, default false.'],
+        ], [], fn ($id, $p) => $this->ready($id, $p));
+        $tool('doctor', 'Read local ADB/usbmuxd and WDA configuration/service status; does not start WDA or change the screen.', [], [], fn () => $this->doctor());
+        $tool('connect', 'Connect an Android device with wireless debugging already enabled. For iOS configure IPHONE_WDA_URL instead.', ['address' => ['type' => 'string']], ['address'], fn ($id, $p) => $this->driver('android_connect', $id, $p));
+        $tool('apps', 'List apps on the selected device. Android lists installed package IDs; iOS lists names and bundle IDs through devicectl or simctl.', [], [], fn () => $this->apps());
+        $tool('observe', 'Observe the selected screen. Coordinates are screenshot pixels. Both returns tree and screenshot.', [
+            'screen' => $screen, 'mode' => ['type' => 'string', 'enum' => ['screenshot', 'tree', 'both']], 'max_nodes' => $maxNodes,
+        ], [], fn ($id, $p) => $this->observe($id, $p));
+        $tool('tree', 'Read the compact view tree. Tap the returned node tap coordinates; use attached OCR/image when the tree is incomplete.', ['screen' => $screen, 'max_nodes' => $maxNodes], [], fn ($id, $p) => $this->observe($id, ['mode' => 'tree'] + $p));
+        foreach ([
+            'tap' => ['Tap a node tap coordinate or a point observed in the latest screenshot; never guess.', ['x' => ['type' => 'number'], 'y' => ['type' => 'number']], ['x', 'y']],
+            'swipe' => ['Swipe by direction or four explicit screenshot coordinates.', ['direction' => ['type' => 'string', 'enum' => ['up', 'down', 'left', 'right']], 'from_x' => ['type' => 'number'], 'from_y' => ['type' => 'number'], 'to_x' => ['type' => 'number'], 'to_y' => ['type' => 'number'], 'duration_ms' => ['type' => 'integer']], []],
+            'type_text' => ['Type into a focused field. Check verified before continuing. Never type passwords or authentication codes for the person.', ['text' => ['type' => 'string']], ['text']],
+            'press_button' => ['Press home, volumeup or volumedown; Android also supports back, power, menu, enter and app_switch. No iOS back button.', ['name' => ['type' => 'string', 'enum' => ['home', 'volumeup', 'volumedown', 'back', 'power', 'menu', 'enter', 'app_switch', 'recent']]], ['name']],
+            'launch_app' => ['Open an app by name or known package/bundle ID. Android name lookup uses the bundled catalog; iOS also uses installed apps.', ['app' => ['type' => 'string']], ['app']],
+        ] as $name => [$description, $properties, $required]) {
+            $tool($name, $description, $properties + $action, $required, fn ($id, $p) => $this->action($name, $id, $p));
+        }
+        $tool('batch', 'Execute up to 15 known steps on the selected screen, stopping at a failure or unverified input. Inspect the result before retrying; do not replay uncertain actions.', [
+            'steps' => ['type' => 'array', 'minItems' => 1, 'maxItems' => 15, 'items' => ['type' => 'object', 'properties' => [
+                'op' => ['type' => 'string', 'enum' => ['tap', 'swipe', 'type_text', 'press_button', 'launch_app', 'wait']], 'args' => ['type' => 'object'],
+            ], 'required' => ['op']]],
+        ] + $action, ['steps'], fn ($id, $p) => $this->batch($id, $p));
+    }
+
+    private function exclusive(Closure $run): AgentToolResult
+    {
+        if ($this->busy) {
+            throw new RuntimeException('A mobile operation is still running. Wait for it before the next call.');
+        }
+        $this->busy = true;
+        try {
+            return $run();
+        } finally {
+            $this->busy = false;
+        }
+    }
+
+    private function ready(string $id, array $params): AgentToolResult
+    {
+        $this->selected = null;
+        $device = $this->devices->choose($params['platform'] ?? null, $params['device'] ?? null);
+        $args = ['screenshot' => $params['screenshot'] ?? false];
+        if ($device['platform'] === 'ios') {
+            if (($device['kind'] ?? 'device') !== 'external') {
+                $this->iphone->config->selectUdid($device['device'], $device['kind'] ?? 'device');
+            }
+            $this->iphone->wda->reset();
+            $this->iphone->forget();
+        } else {
+            $args['serial'] = $device['device'];
+        }
+        $result = $this->driver($device['platform'] === 'ios' ? 'iphone_ready' : 'android_ready', $id, $args);
+        $facts = self::facts($result);
+        if (($facts['ready'] ?? false) === true) {
+            if (($facts['device'] ?? null) !== $device['device']) {
+                throw new RuntimeException('Unexpected device in ready response; no device selected.');
+            }
+            $android = $device['platform'] === 'android';
+            $sdk = null;
+            if ($android) {
+                $version = $this->adb->executeShell('getprop ro.build.version.sdk', $device['device']);
+                $sdk = $version['exit'] === 0 && ctype_digit(trim($version['stdout'])) ? (int) trim($version['stdout']) : null;
+            }
+            $helper = $sdk === null ? null : $sdk >= Android\Helper::MIN_SDK;
+            $facts['capabilities'] = [
+                'background_screen' => $android ? $helper : false,
+                'back_button' => $android,
+                'native_tree' => $android ? $helper : true,
+                'ocr' => Screen\VisionOcr::available(),
+                'android_wireless_connect' => $android,
+            ];
+            $this->selected = $device;
+        }
+        return self::result(['platform' => $device['platform'], 'device' => $device['device']] + $facts, self::images($result));
+    }
+
+    private function doctor(): AgentToolResult
+    {
+        $config = $this->iphone->config;
+        [$build, $why] = $config->build();
+        // Do not create a WDA session or choose an ambiguous iPhone just to diagnose it.
+        $status = null;
+        if (($config->externalUrl() !== null || $config->udid() !== null) && ($config->kind() !== 'simulator' || $config->externalUrl() !== null || $this->iphone->runner->running() !== null)) {
+            $status = $this->iphone->wda->status();
+        }
+        return self::result($this->devices->discover() + [
+            'selected' => $this->selected, 'adb_available' => $this->adb->isAvailable(),
+            'usbmuxd_available' => Ios\Usbmux::available(), 'wda_configured' => $config->file() !== null,
+            'wda_build_available' => $build !== null, 'wda_build_error' => $why,
+            'wda_status' => $status, 'wda_runner_pid' => $this->iphone->runner->running(),
+            'ios_environment' => PHP_OS_FAMILY === 'Darwin' ? Ios\Setup::environment() : null,
+        ]);
+    }
+
+    private function apps(): AgentToolResult
+    {
+        $device = $this->requireSelected();
+        if ($device['platform'] === 'ios') {
+            $udid = $this->iphone->config->udid();
+            if ($udid === null) {
+                throw new RuntimeException('Installed app listing requires the iPhone UDID and devicectl.');
+            }
+            $apps = $this->iphone->apps->installed($udid, $this->iphone->config->externalUrl() === null ? $this->iphone->config->kind() : 'device');
+            if ($apps === []) {
+                throw new RuntimeException('Could not read installed apps through devicectl.');
+            }
+        } else {
+            $reply = $this->adb->executeAdb(['shell', 'pm', 'list', 'packages'], $device['device']);
+            if ($reply['exit'] !== 0) {
+                throw new RuntimeException('Could not list packages: ' . $reply['stderr']);
+            }
+            preg_match_all('/^package:(\S+)\s*$/m', $reply['stdout'], $matches);
+            $apps = array_map(static fn ($p) => ['package' => $p], $matches[1]);
+        }
+        return self::result(['platform' => $device['platform'], 'device' => $device['device'], 'apps' => $apps]);
+    }
+
+    private function requireSelected(): array
+    {
+        return $this->selected ?? throw new RuntimeException('Call mobile_ready and obtain ready=true before operating a device.');
+    }
+
+    private function driver(string $name, string $id, array $args): AgentToolResult
+    {
+        return ($this->drivers[$name]->execute)($id, $args);
+    }
+
+    private function call(string $op, string $id, array $args): AgentToolResult
+    {
+        $device = $this->requireSelected();
+        $screen = $args['screen'] ?? 'main';
+        if (!in_array($screen, ['main', 'background'], true) || ($device['platform'] === 'ios' && $screen !== 'main')) {
+            throw new RuntimeException('This screen is not supported on the selected platform.');
+        }
+        if ($device['platform'] === 'android') {
+            $args['serial'] = $device['device'];
+            return $this->driver('android_' . $op, $id, $args);
+        }
+        if (($device['kind'] ?? 'device') !== 'external' && $this->iphone->config->managed() && $this->iphone->runner->running() === null) {
+            $this->selected = null;
+            throw new RuntimeException('The selected managed WDA process is no longer running. Call mobile_ready again.');
+        }
+        if ($this->iphone->wda->locked()) {
+            $this->selected = null;
+            throw new RuntimeException('The iPhone is locked. Ask the person to unlock it, then call mobile_ready.');
+        }
+        return $this->driver('iphone_' . $op, $id, $args);
+    }
+
+    private function observe(string $id, array $params): AgentToolResult
+    {
+        $device = $this->requireSelected();
+        $mode = $params['mode'] ?? 'screenshot';
+        if (!in_array($mode, ['screenshot', 'tree', 'both'], true)) {
+            throw new RuntimeException('Invalid observation mode.');
+        }
+        if ($mode === 'screenshot') {
+            $shot = $this->call('observe', $id, ['mode' => 'screenshot'] + $params);
+            $facts = self::facts($shot);
+            return self::result(['platform' => $device['platform'], 'device' => $device['device']] + ($facts['observation'] ?? $facts), self::images($shot));
+        }
+        $tree = $this->call('tree', $id, $params);
+        $facts = self::facts($tree);
+        $facts = $facts['observation'] ?? $facts;
+        $images = self::images($tree);
+        if ($mode === 'both' && $images === []) {
+            $shot = $this->call('observe', $id, ['mode' => 'screenshot'] + $params);
+            $shotFacts = self::facts($shot);
+            $shotFacts = $shotFacts['observation'] ?? $shotFacts;
+            if (($shotFacts['viewport'] ?? null) !== ($facts['viewport'] ?? null)) {
+                throw new RuntimeException('Screen geometry changed during observation. Observe again before tapping.');
+            }
+            $facts['screenshot'] = $shotFacts;
+            $images = self::images($shot);
+        }
+        return self::result(['platform' => $device['platform'], 'device' => $device['device']] + $facts, $images);
+    }
+
+    private function action(string $op, string $id, array $params): AgentToolResult
+    {
+        $device = $this->requireSelected();
+        $args = $params;
+        $observe = $args['observe'] ?? 'none';
+        if (!in_array($observe, ['none', 'screenshot', 'tree', 'both'], true)) {
+            throw new RuntimeException('Invalid post-action observation mode.');
+        }
+        if (isset($args['submit']) && $args['submit'] !== false) {
+            throw new RuntimeException('Submit separately after checking the input.');
+        }
+        unset($args['observe'], $args['submit']);
+        $args = self::actionArgs($device['platform'], $op, $args);
+        $result = $this->call($op, $id, $args);
+        $facts = ['platform' => $device['platform'], 'device' => $device['device']] + self::facts($result);
+        return $this->after($id, $params, $facts, self::images($result));
+    }
+
+    public static function actionArgs(string $platform, string $op, array $args): array
+    {
+        switch ($op) {
+            case 'tap':
+                if (!isset($args['x'], $args['y']) || !is_numeric($args['x']) || !is_numeric($args['y']) || $args['x'] < 0 || $args['y'] < 0) {
+                    throw new RuntimeException('Tap requires nonnegative coordinates.');
+                }
+                break;
+            case 'swipe':
+                $explicit = isset($args['from_x'], $args['from_y'], $args['to_x'], $args['to_y']);
+                if (!$explicit && !in_array($args['direction'] ?? '', ['up', 'down', 'left', 'right'], true)) {
+                    throw new RuntimeException('Swipe requires a direction or all four coordinates.');
+                }
+                if ($explicit) {
+                    foreach (['from_x', 'from_y', 'to_x', 'to_y'] as $coordinate) {
+                        if (!is_numeric($args[$coordinate]) || $args[$coordinate] < 0) {
+                            throw new RuntimeException('Swipe coordinates must be nonnegative numbers.');
+                        }
+                    }
+                    unset($args['direction']);
+                }
+                break;
+            case 'type_text':
+                if (!is_string($args['text'] ?? null)) {
+                    throw new RuntimeException('Text is required.');
+                }
+                break;
+            case 'press_button':
+                $buttons = $platform === 'ios' ? ['home', 'volumeup', 'volumedown'] : array_keys(Android\InputManager::BUTTON_KEYCODES);
+                if (!in_array($args['name'] ?? '', $buttons, true)) {
+                    throw new RuntimeException('Button not supported on this platform.');
+                }
+                break;
+            case 'launch_app':
+                if (!is_string($args['app'] ?? null) || trim($args['app']) === '') {
+                    throw new RuntimeException('App name or identifier is required.');
+                }
+                if ($platform === 'android') {
+                    $args['package'] = AppCatalog::androidPackage($args['app']);
+                }
+                break;
+            default:
+                throw new RuntimeException('Unknown mobile action.');
+        }
+        return $args;
+    }
+
+    private function after(string $id, array $params, array $facts, array $images = []): AgentToolResult
+    {
+        if (($params['observe'] ?? 'none') !== 'none') {
+            try {
+                $obs = $this->observe($id, ['mode' => $params['observe'], 'screen' => $params['screen'] ?? 'main']);
+                $facts['observation'] = self::facts($obs);
+                $images = self::images($obs);
+            } catch (RuntimeException $error) {
+                $facts['observation_error'] = $error->getMessage();
+            }
+        }
+        return self::result($facts, $images);
+    }
+
+    private function batch(string $id, array $params): AgentToolResult
+    {
+        $device = $this->requireSelected();
+        $steps = $params['steps'] ?? [];
+        if (!is_array($steps) || count($steps) < 1 || count($steps) > 15) {
+            throw new RuntimeException('Batch requires 1–15 steps.');
+        }
+        $screen = $params['screen'] ?? 'main';
+        if (!in_array($screen, ['main', 'background'], true) || ($device['platform'] === 'ios' && $screen !== 'main')) {
+            throw new RuntimeException('Screen not supported on the selected platform.');
+        }
+        if (!in_array($params['observe'] ?? 'none', ['none', 'screenshot', 'tree', 'both'], true)) {
+            throw new RuntimeException('Invalid post-action observation mode.');
+        }
+        $prepared = [];
+        foreach ($steps as $step) {
+            $op = $step['op'] ?? '';
+            $args = $step['args'] ?? [];
+            if (!is_array($args)) {
+                throw new RuntimeException('Batch arguments must be an object.');
+            }
+            if (isset($args['submit']) && $args['submit'] !== false) {
+                throw new RuntimeException('Submit separately after checking the input.');
+            }
+            $args = $op === 'wait' ? ['seconds' => max(0.1, min(10.0, (float) ($args['seconds'] ?? 1)))] : self::actionArgs($device['platform'], $op, $args);
+            $prepared[] = [$op, $args];
+        }
+        $done = [];
+        $facts = ['platform' => $device['platform'], 'device' => $device['device']];
+        foreach ($prepared as $index => [$op, $args]) {
+            try {
+                if ($op === 'wait') {
+                    \Fiber::getCurrent() !== null ? \Pig\Async\Async::delay($args['seconds']) : usleep((int) ($args['seconds'] * 1e6));
+                    $stepFacts = ['seconds' => $args['seconds']];
+                } else {
+                    unset($args['observe'], $args['submit']);
+                    $stepFacts = self::facts($this->call($op, $id, ['screen' => $params['screen'] ?? 'main', 'observe' => 'none'] + $args));
+                }
+                if (($stepFacts['success'] ?? true) === false || ($op === 'type_text' && ($stepFacts['verified'] ?? null) !== true)) {
+                    $facts['failed_step'] = $stepFacts;
+                    throw new RuntimeException('Step failed or input was not verified. Inspect before continuing.');
+                }
+                $done[] = ['op' => $op] + $stepFacts;
+            } catch (RuntimeException $error) {
+                $facts['stopped_at'] = $index;
+                $facts['error'] = $error->getMessage();
+                break;
+            }
+        }
+        return $this->after($id, $params, $facts + ['completed' => count($done), 'results' => $done]);
+    }
+
+    private static function json(array $facts): string
+    {
+        return json_encode($facts, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    }
+
+    private static function facts(AgentToolResult $result): array
+    {
+        $content = $result->content[0] ?? null;
+        if (!$content instanceof TextContent) {
+            throw new RuntimeException('Driver returned no structured facts.');
+        }
+        return json_decode($content->text, true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    private static function images(AgentToolResult $result): array
+    {
+        return array_values(array_filter($result->content, static fn ($c) => $c instanceof ImageContent));
+    }
+
+    private static function result(array $facts, array $images = []): AgentToolResult
+    {
+        return new AgentToolResult([new TextContent(self::json($facts)), ...$images]);
+    }
+}

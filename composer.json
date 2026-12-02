@@ -1,0 +1,16 @@
+{
+    "name": "owner888/pig-mobile-use",
+    "description": "Android and iPhone operation for pig through ADB and WebDriverAgent, with shared screen processing and app knowledge.",
+    "type": "library",
+    "license": "Apache-2.0",
+    "keywords": ["pig", "pig-package", "android", "ios", "mobile-use", "phone-automation"],
+    "authors": [{"name": "the developer"}],
+    "require": {
+        "php": ">=8.3",
+        "ext-mbstring": "*",
+        "ext-simplexml": "*"
+    },
+    "suggest": {"ext-gd": "JPEG screenshot scaling where macOS sips is unavailable"},
+    "autoload": {"psr-4": {"PigMobileUse\\": "src/"}},
+    "extra": {"pig": {"extensions": ["./extensions/pig-mobile-use.php"], "skills": ["./skills"]}}
+}
