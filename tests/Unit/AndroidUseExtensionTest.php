@@ -7,7 +7,9 @@ namespace PigMobileUse\Test\Android;
 use PHPUnit\Framework\TestCase;
 use Pig\CodingAgent\Extensions\ExtensionLoader;
 use PigMobileUse\Android\AdbClient;
+use PigMobileUse\Android\Helper;
 use PigMobileUse\Android\InputManager;
+use Pig\Tui\Process;
 use PigMobileUse\Screen\ScreenCapture;
 
 final class AndroidUseExtensionTest extends TestCase
@@ -260,6 +262,51 @@ XML;
             $this->assertTrue(is_executable($ffmpeg));
         } else {
             $this->assertNull($ffmpeg);
+        }
+    }
+
+    public function testHardwareScreenshotDecodesHelperKeyFrameWithoutRunningAdbRecorder(): void
+    {
+        $adb = new AdbClient('/bin/false', 'FAKE');
+        $ffmpeg = $adb->ffmpegBinary();
+        if ($ffmpeg === null) { self::markTestSkipped('FFmpeg is not installed'); }
+        $file = $this->tempHome . '/fixture.h264';
+        [$exit] = Process::run([$ffmpeg, '-nostdin', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=64x128:r=30', '-frames:v', '1', '-c:v', 'libx264', '-f', 'h264', $file], timeout: 5.0);
+        if ($exit !== 0) { self::markTestSkipped('FFmpeg has no libx264 test encoder'); }
+        $code = <<<'PHP'
+$server = stream_socket_server('tcp://127.0.0.1:0');
+$address = stream_socket_get_name($server, false);
+echo substr($address, strrpos($address, ':') + 1), "\n"; flush();
+for ($i = 0; $i < 2; $i++) {
+    $peer = stream_socket_accept($server, 5);
+    if ($peer === false) { exit(1); }
+    $request = json_decode(fgets($peer), true);
+    echo $request['cmd'], "\n"; flush();
+    fwrite($peer, json_encode(['ok' => true, 'raw_width' => 64, 'raw_height' => 128, 'width' => $i === 0 ? 64 : 128, 'height' => 128, 'h264' => base64_encode(file_get_contents($argv[1]))]) . "\n");
+    fclose($peer);
+}
+fclose($server);
+PHP;
+        $process = proc_open([PHP_BINARY, '-r', $code, $file], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        self::assertIsResource($process);
+        try {
+            $port = (int) trim((string) fgets($pipes[1]));
+            self::assertGreaterThan(0, $port);
+            $helper = new Helper($adb);
+            (new \ReflectionProperty(Helper::class, 'sessions'))->setValue($helper, ['FAKE' => ['port' => $port, 'token' => 'test']]);
+            ScreenCapture::useDirectory(fn(): string => $this->tempHome);
+            $shot = $adb->captureHardwareH264('FAKE', $helper);
+            self::assertNotNull($shot);
+            self::assertSame('hardware_h264', $shot['method']);
+            self::assertSame([64, 128], [$shot['width'], $shot['height']]);
+            self::assertSame('image/jpeg', $shot['mimeType']);
+            self::assertSame([1.0, 1.0], $shot['pixel_to_point']);
+            self::assertSame([$file], glob($this->tempHome . '/*.h264'), 'temporary encoded image must be removed');
+            self::assertNull($adb->captureHardwareH264('FAKE', $helper), 'reject inconsistent helper geometry');
+            self::assertSame("capture_h264\ncapture_h264\n", stream_get_contents($pipes[1]));
+        } finally {
+            proc_terminate($process);
+            fclose($pipes[1]); fclose($pipes[2]); proc_close($process);
         }
     }
 

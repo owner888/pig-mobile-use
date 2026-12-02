@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.2 (2026-12-03)
+
+- Android Helper v9: retain hardware H.264 screenshots via a bounded in-memory MediaCodec key frame, without the system recorder's media-indexing side effects; release encoder and mirror display after each capture.
+- Helper build and targeted unit tests passed; real-device screenshot latency and compatibility validation are pending.
+
 ## 1.0.1 (2026-12-02)
 
 - Surface app-specific guides upon selection and app changes; provide a dedicated Pokémon TCG Pocket battle guide with observed legal actions, codemode fast classifiers, visual-state handling and bounded turn plans.

@@ -134,7 +134,7 @@ final class AgentDisplay {
      * one bound to the system context underneath, which reports the package "android": the system
      * then refuses the display ("packageName must match the owner uid"), the helper being uid 2000.
      */
-    private static DisplayManager displayManager(Context context) throws Exception {
+    static DisplayManager displayManager(Context context) throws Exception {
         Constructor<DisplayManager> constructor = DisplayManager.class.getDeclaredConstructor(Context.class);
         constructor.setAccessible(true);
         return constructor.newInstance(context);

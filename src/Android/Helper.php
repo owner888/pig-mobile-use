@@ -25,7 +25,7 @@ final class Helper
     public const string REMOTE_DEX = '/data/local/tmp/pig-android-helper.dex';
     public const string MAIN_CLASS = 'pig.androiduse.helper.Main';
     /** Main.VERSION in the helper this package ships. */
-    public const int VERSION = 8;
+    public const int VERSION = 9;
     /** Display.DEFAULT_DISPLAY, the phone's own screen. */
     public const int MAIN_DISPLAY = 0;
     /** Android 12: the per-display user-activity call and the display flags the helper relies on. */
@@ -306,7 +306,7 @@ final class Helper
         $key = $this->key($serial);
         // The response itself proves an authenticated read is alive. Avoid a redundant ping
         // before every tree/screenshot/ping, but never replay an uncertain mutation.
-        if (isset($this->sessions[$key]) && in_array($cmd, ['tree', 'screenshot', 'ping'], true)) {
+        if (isset($this->sessions[$key]) && in_array($cmd, ['tree', 'screenshot', 'capture_h264', 'ping'], true)) {
             $cached = $this->sessions[$key];
             $reply = self::trySend($cached['port'], ['token' => $cached['token'], 'cmd' => $cmd] + $args, $timeout);
             if ($reply !== null && ($reply['error'] ?? null) !== 'wrong token'

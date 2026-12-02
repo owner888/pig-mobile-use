@@ -38,7 +38,7 @@ All screen coordinates are in screenshot pixels, including OCR line `tap` points
 
 ## Android setup
 
-Install Android platform-tools (`adb`), enable USB debugging and trust the computer. For wireless debugging, pair the device first, then `mobile_connect(address: "<host>:<port>")`. `ADB_PATH` and `FFMPEG_PATH` override executable locations. FFmpeg is optional (hardware H.264 screenshot capture).
+Install Android platform-tools (`adb`), enable USB debugging and trust the computer. For wireless debugging, pair the device first, then `mobile_connect(address: "<host>:<port>")`. `ADB_PATH` and `FFMPEG_PATH` override executable locations. FFmpeg is optional: on Android 12+ the bundled helper captures a hardware H.264 key frame directly in memory, without starting the system recorder or triggering media indexing. If the encoder is unavailable, still capture falls back to ADB screenshots.
 
 Android 12+ supports the bundled Java helper for view trees, Unicode input and a separate virtual display. Use `mobile_launch_app(app: "微信", screen: "background")`, then specify `screen: "background"` on every operation for that display. It has its own coordinates. `/mobile background` shows the selected device's virtual display; `/mobile background off` releases it. The helper exits after 15 minutes idle. Some system interfaces and authentication require the person's main screen. Build the bundled DEX after changing the helper with `ANDROID_HOME=<sdk> helper/build.sh`.
 

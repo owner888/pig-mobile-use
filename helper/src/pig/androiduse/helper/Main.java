@@ -37,7 +37,7 @@ import java.util.Map;
  */
 public final class Main {
     /** Bumped with every change to the protocol; pig restarts a helper whose version differs. */
-    static final int VERSION = 8;
+    static final int VERSION = 9;
 
     private static final long IDLE_MS = 15 * 60 * 1000;
 
@@ -139,6 +139,10 @@ public final class Main {
                     display.release();
                 }
                 return ok().put("released", display != null);
+            }
+
+            case "capture_h264": {
+                return MainScreenCapture.capture(context, request.getInt("max_short"), request.getInt("max_long")).put("ok", true);
             }
 
             case "screenshot": {

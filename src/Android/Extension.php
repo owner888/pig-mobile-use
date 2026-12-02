@@ -146,7 +146,7 @@ final class Extension
                 }
 
                 if ($sub === 'screenshot') {
-                    $processed = $adb->captureScreen($param !== '' ? $param : null);
+                    $processed = $adb->captureScreen($param !== '' ? $param : null, $helper);
                     if ($processed === null) {
                         $ctx->ui->notify("❌ Failed to capture screenshot. Make sure the device is connected, awake and unlocked.", 'error');
                         return;
@@ -197,7 +197,7 @@ final class Extension
         // Helper: take observation
         // -------------------------------------------------------------------------
         $observeScreen = static function (?string $serial = null, ?int $display = null) use ($adb, $helper, &$scales, &$viewports): array {
-            $processed = $display === null ? $adb->captureScreen($serial) : $helper->screenshot($serial, $display);
+            $processed = $display === null ? $adb->captureScreen($serial, $helper) : $helper->screenshot($serial, $display);
             if ($processed === null) {
                 throw new \RuntimeException('Failed to capture screen from Android device via ADB.');
             }

@@ -19,6 +19,7 @@ final class AdbClient
     private ?string $defaultSerial = null;
     private ?string $ffmpegPath = null;
     private bool $ffmpegProbed = false;
+    private ?Helper $captureHelper = null;
 
     public function __construct(?string $binary = null, ?string $defaultSerial = null)
     {
@@ -351,8 +352,8 @@ final class AdbClient
     }
 
     /**
-     * Capture a single frame using Android hardware H.264 encoder (MediaCodec)
-     * piped directly to ffmpeg. Dramatically faster than software screencap.
+     * Capture a single frame with the helper's hardware MediaCodec encoder, then decode it with
+     * FFmpeg locally. No system video recorder or phone-side media file is involved.
      *
      * @return array{
      *     path: string,
@@ -366,86 +367,47 @@ final class AdbClient
      *     method: string
      * }|null
      */
-    public function captureHardwareH264(?string $serial = null): ?array
+    public function captureHardwareH264(?string $serial = null, ?Helper $helper = null): ?array
     {
         $ffmpeg = $this->ffmpegBinary();
         if ($ffmpeg === null) {
             return null;
         }
 
-        $size = $this->displaySize(0, $serial);
-        if ($size === null || $size['width'] <= 0 || $size['height'] <= 0) {
+        $helper ??= $this->captureHelper ??= new Helper($this);
+        try {
+            $frame = $helper->request($serial, 'capture_h264', [
+                'max_short' => ScreenCapture::MAX_SHORT_SIDE,
+                'max_long' => ScreenCapture::MAX_LONG_SIDE,
+            ], 4.0);
+        } catch (RuntimeException) {
+            return null;
+        }
+        $rawW = (int) ($frame['raw_width'] ?? 0);
+        $rawH = (int) ($frame['raw_height'] ?? 0);
+        $targetW = (int) ($frame['width'] ?? 0);
+        $targetH = (int) ($frame['height'] ?? 0);
+        $h264 = base64_decode((string) ($frame['h264'] ?? ''), true);
+        if ($h264 === false || $h264 === '' || strlen($h264) > 4 * 1024 * 1024
+            || !self::captureGeometryMatches($rawW, $rawH, $targetW, $targetH)
+            || min($targetW, $targetH) > ScreenCapture::MAX_SHORT_SIDE || max($targetW, $targetH) > ScreenCapture::MAX_LONG_SIDE) {
             return null;
         }
 
-        $rawW = $size['width'];
-        $rawH = $size['height'];
-        $fitted = ScreenCapture::fitDimensions($rawW, $rawH);
-        // H.264 hardware encoders strictly require even dimensions
-        $targetW = max(2, $fitted['width'] & ~1);
-        $targetH = max(2, $fitted['height'] & ~1);
-
-        $adbBin = $this->binary();
-        $targetSerial = $serial ?? $this->defaultSerial;
-
-        $adbArgs = [$adbBin];
-        if ($targetSerial !== null && $targetSerial !== '') {
-            $adbArgs[] = '-s';
-            $adbArgs[] = $targetSerial;
-        }
-        $adbArgs[] = 'exec-out';
-        $adbArgs[] = 'screenrecord';
-        $adbArgs[] = '--output-format=h264';
-        $adbArgs[] = '--size';
-        $adbArgs[] = "{$targetW}x{$targetH}";
-        $adbArgs[] = '--time-limit';
-        $adbArgs[] = '1';
-        $adbArgs[] = '-';
-
         $paths = ScreenCapture::createArtifactPath();
         $jpgPath = $paths['jpg'];
-        $nullDevice = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
-        $adbProc = $ffProc = null;
-        $adbPipes = $ffPipes = [];
-        $exit = -1;
+        $rawPath = $paths['base'] . '.h264';
         try {
-            $adbProc = @proc_open($adbArgs, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', $nullDevice, 'w']], $adbPipes);
-            if (!is_resource($adbProc)) { return null; }
-            fclose($adbPipes[0]);
-            // Feed the encoder output directly to ffmpeg. The decoder decides when a complete
-            // first frame exists, rather than cutting an arbitrary number of H.264 bytes.
-            // Small probing bounds reduce startup delay for a known H.264 input stream.
-            // FFmpeg JPEG qscale is 2–31 (4 preserves OCR text), not a percentage.
-            $ffCmd = [$ffmpeg, '-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-f', 'h264', '-probesize', '32768', '-analyzeduration', '0', '-i', 'pipe:0', '-frames:v', '1', '-q:v', '4', $jpgPath];
-            $ffProc = @proc_open($ffCmd, [0 => $adbPipes[1], 1 => ['file', $nullDevice, 'w'], 2 => ['pipe', 'w']], $ffPipes);
-            fclose($adbPipes[1]);
-            if (!is_resource($ffProc)) { return null; }
-            stream_set_blocking($ffPipes[2], false);
-            $deadline = microtime(true) + 2.5;
-            while (microtime(true) < $deadline) {
-                stream_get_contents($ffPipes[2]);
-                $status = proc_get_status($ffProc);
-                if (!$status['running']) {
-                    $exit = $status['exitcode'];
-                    break;
-                }
-                usleep(5000);
-            }
+            if (file_put_contents($rawPath, $h264) !== strlen($h264)) { return null; }
+            // A complete key frame is already bounded; FFmpeg only has to decode that frame.
+            // JPEG qscale is 2–31 (4 preserves OCR text), not a percentage.
+            [$exit] = Process::run([$ffmpeg, '-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-f', 'h264', '-i', $rawPath, '-frames:v', '1', '-q:v', '4', $jpgPath], timeout: 2.5);
         } finally {
-            if (is_resource($ffProc)) {
-                if ($exit === -1) { proc_terminate($ffProc, 9); }
-                foreach ($ffPipes as $pipe) { if (is_resource($pipe)) { fclose($pipe); } }
-                proc_close($ffProc);
-            }
-            if (is_resource($adbProc)) {
-                // Once the first frame is decoded, no more recording is needed.
-                proc_terminate($adbProc, 9);
-                foreach ($adbPipes as $pipe) { if (is_resource($pipe)) { fclose($pipe); } }
-                proc_close($adbProc);
-            }
+            if (is_file($rawPath)) { unlink($rawPath); }
         }
         $dimensions = $exit === 0 && is_file($jpgPath) ? @getimagesize($jpgPath) : false;
-        if ($dimensions === false || ($dimensions[2] ?? null) !== IMAGETYPE_JPEG || !self::captureGeometryMatches($rawW, $rawH, (int) $dimensions[0], (int) $dimensions[1])) {
+        if ($dimensions === false || ($dimensions[2] ?? null) !== IMAGETYPE_JPEG
+            || (int) $dimensions[0] !== $targetW || (int) $dimensions[1] !== $targetH) {
             if (is_file($jpgPath)) { unlink($jpgPath); }
             return null;
         }
@@ -493,12 +455,12 @@ final class AdbClient
      *     method: string
      * }|null
      */
-    public function captureScreen(?string $serial = null): ?array
+    public function captureScreen(?string $serial = null, ?Helper $helper = null): ?array
     {
         $this->wakeUp($serial);
 
         // 1. Try hardware accelerated H.264 stream
-        $hw = $this->captureHardwareH264($serial);
+        $hw = $this->captureHardwareH264($serial, $helper);
         if ($hw !== null) {
             return $hw;
         }
