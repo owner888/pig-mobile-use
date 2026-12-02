@@ -25,7 +25,7 @@ final class Helper
     public const string REMOTE_DEX = '/data/local/tmp/pig-android-helper.dex';
     public const string MAIN_CLASS = 'pig.androiduse.helper.Main';
     /** Main.VERSION in the helper this package ships. */
-    public const int VERSION = 7;
+    public const int VERSION = 8;
     /** Display.DEFAULT_DISPLAY, the phone's own screen. */
     public const int MAIN_DISPLAY = 0;
     /** Android 12: the per-display user-activity call and the display flags the helper relies on. */
@@ -46,6 +46,9 @@ final class Helper
 
     /** @var array<string, int> the background screen's display id, by device */
     private array $screens = [];
+
+    /** @var array<string, array{id: ?int, token: ?string, checkedAt: float}> only during a known short batch */
+    private array $batchDisplays = [];
 
     /**
      * Devices whose background screen went away — the helper exited after 15 minutes unused, or
@@ -70,6 +73,37 @@ final class Helper
      * A screen the helper already has (pig was restarted, the helper was not) is used again.
      */
     public function backgroundScreen(?string $serial): int
+    {
+        $key = $this->key($serial);
+        $batch = $this->batchDisplays[$key] ?? null;
+        if ($batch !== null && $batch['id'] !== null && ($this->screens[$key] ?? null) === $batch['id']
+            && ($this->sessions[$key]['token'] ?? null) === $batch['token'] && microtime(true) - $batch['checkedAt'] < 0.75) {
+            return $batch['id'];
+        }
+        $display = $this->resolveBackgroundScreen($serial);
+        if ($batch !== null) {
+            $token = $this->sessions[$key]['token'] ?? null;
+            if ($batch['id'] !== null && ($batch['id'] !== $display || $batch['token'] !== $token)) {
+                throw new RuntimeException('Background display or helper session changed during the batch; observe again before acting.');
+            }
+            $this->batchDisplays[$key] = ['id' => $display, 'token' => $token, 'checkedAt' => microtime(true)];
+        }
+        return $display;
+    }
+
+    /** Reuse a recently checked display only inside one bounded, known sequence. */
+    public function withBackgroundBatch(?string $serial, \Closure $operation): mixed
+    {
+        $key = $this->key($serial);
+        $this->batchDisplays[$key] = ['id' => null, 'token' => null, 'checkedAt' => 0.0];
+        try {
+            return $operation();
+        } finally {
+            unset($this->batchDisplays[$key]);
+        }
+    }
+
+    private function resolveBackgroundScreen(?string $serial): int
     {
         $key = $this->key($serial);
         $displays = array_map('intval', (array) ($this->request($serial, 'ping')['displays'] ?? []));
@@ -146,9 +180,20 @@ final class Helper
             return false;
         }
 
+        $session = $this->sessions[$key];
+        $ping = self::trySend($session['port'], ['token' => $session['token'], 'cmd' => 'ping'], 3.0);
+        if (($ping['ok'] ?? false) !== true || ($ping['version'] ?? null) !== self::VERSION) {
+            // A stop/release command must never start a fresh helper just to discover it has no screen.
+            unset($this->sessions[$key], $this->screens[$key]);
+            return false;
+        }
         $released = false;
-        foreach ((array) ($this->request($serial, 'ping')['displays'] ?? []) as $id) {
-            $released = (bool) ($this->request($serial, 'release', ['id' => (int) $id])['released'] ?? false) || $released;
+        foreach ((array) ($ping['displays'] ?? []) as $id) {
+            $reply = self::send($session['port'], ['token' => $session['token'], 'cmd' => 'release', 'id' => (int) $id], 5.0);
+            if (($reply['ok'] ?? false) !== true) {
+                throw new RuntimeException('Could not release the background display: ' . ($reply['error'] ?? 'no answer'));
+            }
+            $released = (bool) ($reply['released'] ?? false) || $released;
         }
         unset($this->screens[$key]);
 
@@ -247,7 +292,7 @@ final class Helper
     {
         return 'The background screen is empty: no app has been opened on it'
             . ($replaced ? ' since it was made again — the one before closed, with the app on it, after 15 minutes without use (or the helper restarted)' : ' yet')
-            . '. Open the app with android_launch_app(screen="background"), then look again.';
+            . '. Open the app with mobile_launch_app(screen="background"), then look again.';
     }
 
     /**
@@ -258,6 +303,21 @@ final class Helper
      */
     public function request(?string $serial, string $cmd, array $args = [], float $timeout = 15.0): array
     {
+        $key = $this->key($serial);
+        // The response itself proves an authenticated read is alive. Avoid a redundant ping
+        // before every tree/screenshot/ping, but never replay an uncertain mutation.
+        if (isset($this->sessions[$key]) && in_array($cmd, ['tree', 'screenshot', 'ping'], true)) {
+            $cached = $this->sessions[$key];
+            $reply = self::trySend($cached['port'], ['token' => $cached['token'], 'cmd' => $cmd] + $args, $timeout);
+            if ($reply !== null && ($reply['error'] ?? null) !== 'wrong token'
+                && ($cmd !== 'ping' || ($reply['version'] ?? null) === self::VERSION)) {
+                if (($reply['ok'] ?? false) !== true) {
+                    throw new RuntimeException("Android helper ({$cmd}): " . (string) ($reply['error'] ?? 'no answer'));
+                }
+                return $reply;
+            }
+            // Safe reads can recover the channel before a fresh observation.
+        }
         $session = $this->session($serial);
         $reply = self::send($session['port'], ['token' => $session['token'], 'cmd' => $cmd] + $args, $timeout);
 
@@ -467,9 +527,22 @@ final class Helper
             }
 
             stream_set_timeout($stream, (int) ceil($timeout));
-            fwrite($stream, json_encode($request, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
-            $line = fgets($stream);
-            fclose($stream);
+            try {
+                $payload = json_encode($request, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n";
+                $offset = 0;
+                $deadline = microtime(true) + $timeout;
+                while ($offset < strlen($payload)) {
+                    $written = fwrite($stream, substr($payload, $offset));
+                    if ($written === false || $written === 0 || microtime(true) >= $deadline) {
+                        $error = 'request could not be fully written';
+                        return null;
+                    }
+                    $offset += $written;
+                }
+                $line = fgets($stream);
+            } finally {
+                fclose($stream);
+            }
         } finally {
             restore_error_handler();
         }

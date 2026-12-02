@@ -11,14 +11,30 @@ Read `android.md` or `ios.md` next to this file for platform-specific guidance. 
 
 ## Observe and act
 
-- `mobile_tree()` returns compact nodes, coordinates in screenshot pixels, and a quality estimate. An incomplete tree includes a screenshot and may include OCR lines; use the image for visual targets. `mobile_observe(mode: "both")` requests both. A node in the tree is not necessarily hittable: a popup or overlay may cover it.
-- `mobile_tap(x, y)` takes the node's `tap` or a point from the current screenshot. Never guess from screen dimensions.
+- **Text first.** Use `mobile_tree()` or `mobile_observe(mode: "tree")` for native pages. They return compact nodes and OCR text when needed. Use their direct `tap` coordinates; an incomplete native tree can still have useful OCR targets. Do not request a screenshot when the next target is already represented by text.
+- For a custom-drawn game or canvas whose native tree is repeatedly unusable, use `mobile_observe(mode: "ocr", image: "never")`: it reads screen text locally without dumping the native tree or sending an image to the model. Use an explicit screenshot only when you need an icon, image, or ambiguous context. A popup or overlay can cover targets; inspect the screenshot if the observed text does not resolve the target.
+- `mobile_tap(x, y)` takes a node or OCR line's `tap`, or a point from the current screenshot. Never guess from screen dimensions.
 - `mobile_swipe(direction: "up")` scrolls down the page; use all four coordinates for precise drags.
 - Tap the editable field first, then `mobile_type_text(text: ...)`. If `verified` isn't true, observe before proceeding. Do not submit until the text and destination have been checked.
 - `mobile_launch_app(app: "微信")` uses a known name or identifier. Use `mobile_apps` for installed identifiers. Unknown/ambiguous names must be resolved, not guessed.
-- Set `observe: "tree"`, `"screenshot"` or `"both"` on an action when the next decision needs it. If an observation fails after an action, inspect before retrying the action.
+- Set `observe: "tree"` (native UI) or `"ocr"` (custom-drawn text) on an action when the next decision needs it. Use `observe: "none"` for an intermediate known step. Do not follow a successful post-action observation with another identical one. Use `"screenshot"` or `"both"` only for a visual decision or ambiguity. If an observation fails after an action, inspect before retrying it.
 - `mobile_batch` runs up to 15 known steps (`tap`, `swipe`, `type_text`, `press_button`, `launch_app`, `wait`). Do not batch speculative navigation or uncertain submissions. Inspect the stopped step and only continue remaining work.
+- In codemode, batch only known steps or compare fresh text with a unique expected label before acting; stop if the result is ambiguous. Avoid streaming intermediate images to the main model when compact OCR or tree facts answer the question. Do not add a fixed multi-second wait after every tap; wait only for a known transition or an actually observed unfinished animation.
 - Verify the critical final result before reporting success.
+
+## Reduce round trips for known text targets
+
+For a target whose exact visible label is already established, use one codemode call to read fresh text, require a unique match, execute the requested action, and return the next text observation. Do not automate an ambiguous target or keep looping without a bounded task. For example, when the intended target is the exact label `確定`:
+
+```php
+$view = json_decode($tools->mobile_observe(['mode' => 'ocr', 'image' => 'never']), true, flags: JSON_THROW_ON_ERROR);
+$matches = array_values(array_filter($view['ocr_lines'] ?? [], fn ($line) => trim($line['text'] ?? '') === '確定' && isset($line['tap'])));
+if (count($matches) !== 1) { text($view); return; }
+[$x, $y] = $matches[0]['tap'];
+text($tools->mobile_tap(['x' => $x, 'y' => $y, 'observe' => 'ocr', 'image' => 'never']));
+```
+
+Use this pattern only for the intended, already authorized action. For native UI match `nodes` from `mobile_tree(image: "never")` instead. When the target is missing, inspect the latest screenshot; never substitute a guessed coordinate.
 
 ## App knowledge and experience
 

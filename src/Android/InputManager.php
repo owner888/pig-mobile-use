@@ -24,8 +24,16 @@ final class InputManager
         'recent' => 187,
     ];
 
+    /** Coordinates are valid only inside the last observed viewport. */
+    public static function assertPointInViewport(float $x, float $y, array $viewport): void
+    {
+        if (!is_finite($x) || !is_finite($y) || $x < 0 || $y < 0 || $x >= ($viewport['width'] ?? 0) || $y >= ($viewport['height'] ?? 0)) {
+            throw new RuntimeException('Coordinates are outside the observed Android display. Observe again before acting.');
+        }
+    }
+
     /**
-     * Tap coordinate with automatic resolution conversion and optional anti-ban jitter.
+     * Tap coordinate with automatic resolution conversion.
      *
      * @param array{float, float} $pixelToPoint
      * @return array{real_x: int, real_y: int}
@@ -36,17 +44,13 @@ final class InputManager
         float $y,
         array $pixelToPoint = [1.0, 1.0],
         ?string $serial = null,
-        bool $humanJitter = true,
         ?int $display = null
     ): array {
         $scaleX = $pixelToPoint[0] ?? 1.0;
         $scaleY = $pixelToPoint[1] ?? 1.0;
 
-        $jitterX = $humanJitter ? random_int(-2, 2) : 0;
-        $jitterY = $humanJitter ? random_int(-2, 2) : 0;
-
-        $realX = max(0, (int) round($x * $scaleX) + $jitterX);
-        $realY = max(0, (int) round($y * $scaleY) + $jitterY);
+        $realX = max(0, (int) round($x * $scaleX));
+        $realY = max(0, (int) round($y * $scaleY));
 
         self::checkedShell($adb, self::input($display) . " tap {$realX} {$realY}", $serial);
 
@@ -133,12 +137,9 @@ final class InputManager
     /**
      * Types text into the focused field.
      *
-     * Plain ASCII words go as key events (`input text`), as a keyboard would send them. Anything
-     * else — Chinese, emoji, spaces, several lines — the helper sets into the field directly and
-     * reads back: key events carry ASCII only, and pasting reads the clipboard, which Android 10
-     * and later keeps from an app without the focus (an app on the background screen, always).
-     * Only where the helper finds no field (a game draws its own) or cannot run does it fall back
-     * to the clipboard, and then the result says it could not check.
+     * Prefer the helper's insertion and readback for both ASCII and Unicode. Where the helper
+     * is unavailable, ASCII can still use key events. Clipboard fallback is main-screen only;
+     * it must not overwrite the user's clipboard for a background field that cannot read it.
      *
      * @return array{method: string, verified: bool|null, field?: string, text?: string, note?: string}
      */
@@ -146,12 +147,6 @@ final class InputManager
     {
         if ($text === '') {
             return ['method' => 'none', 'verified' => true];
-        }
-
-        if (preg_match('/^[a-zA-Z0-9._\-]+$/', $text) === 1) {
-            self::checkedShell($adb, self::input($display) . " text '" . addcslashes($text, "'\\") . "'", $serial);
-
-            return ['method' => 'keys', 'verified' => null];
         }
 
         $why = 'the helper is not available';
@@ -172,6 +167,9 @@ final class InputManager
                     return $result;
                 }
                 $why = (string) ($reply['reason'] ?? 'the field did not take it');
+                if ($why === 'secure_field') {
+                    return ['method' => 'none', 'verified' => false, 'note' => 'A secure input field needs the person to enter the text themselves.'];
+                }
             } catch (\Throwable $e) {
                 // A known unsupported OS is a preflight failure, not an uncertain input attempt.
                 if (str_starts_with($e->getMessage(), 'The background screen needs Android 12')) {
@@ -182,14 +180,21 @@ final class InputManager
             }
         }
 
-        // Last resort: the clipboard, and a paste.
+        if (preg_match('/^[a-zA-Z0-9._\-]+$/', $text) === 1) {
+            self::checkedShell($adb, self::input($display) . " text '" . addcslashes($text, "'\\") . "'", $serial);
+            return ['method' => 'keys', 'verified' => null];
+        }
+        if ($display !== null && $display !== Helper::MAIN_DISPLAY) {
+            return ['method' => 'none', 'verified' => false, 'note' => "Background input unavailable ({$why}); clipboard was not changed. Observe the field before continuing."];
+        }
+        // Last resort on the main screen: the clipboard, and a paste.
         self::checkedShell($adb, 'cmd clipboard set text ' . escapeshellarg($text), $serial);
         self::checkedShell($adb, self::input($display) . ' keyevent 279', $serial);
 
         return [
             'method' => 'paste',
             'verified' => false,
-            'note' => "Pasted, unchecked ({$why}). An app on the background screen cannot read the clipboard, so the paste may have put nothing there: tap the field and look with android_tree or a screenshot.",
+            'note' => "Pasted, unchecked ({$why}). Inspect the field with mobile_tree before continuing.",
         ];
     }
 
@@ -218,7 +223,7 @@ final class InputManager
     }
 
     /**
-     * Execute a sequence of operations with humanized anti-ban micro-delays between steps.
+     * Execute known steps sequentially; stop on a failed or unverified step.
      *
      * @param list<array{op: string, args?: array<string, mixed>}> $steps
      * @param array{float, float} $pixelToPoint
@@ -241,15 +246,21 @@ final class InputManager
         $results = [];
         $completed = 0;
 
-        foreach ($steps as $step) {
-            $op = (string) ($step['op'] ?? '');
-            $args = is_array($step['args'] ?? null) ? $step['args'] : [];
-
-            switch ($op) {
+        foreach ($steps as $index => $step) {
+            if (!is_array($step) || !is_string($step['op'] ?? null) || !is_array($step['args'] ?? [])) {
+                return ['completed' => $completed, 'results' => $results, 'stopped_at' => $index, 'error' => 'Invalid batch step.'];
+            }
+            $op = $step['op'];
+            $args = $step['args'] ?? [];
+            try {
+                switch ($op) {
                 case 'tap':
-                    $x = (float) ($args['x'] ?? 0);
-                    $y = (float) ($args['y'] ?? 0);
-                    $res = self::tap($adb, $x, $y, $pixelToPoint, $serial, humanJitter: true, display: $display);
+                    if (!isset($args['x'], $args['y']) || !is_numeric($args['x']) || !is_numeric($args['y']) || $args['x'] < 0 || $args['y'] < 0) {
+                        throw new RuntimeException('Tap requires explicit nonnegative coordinates.');
+                    }
+                    $x = (float) $args['x'];
+                    $y = (float) $args['y'];
+                    $res = self::tap($adb, $x, $y, $pixelToPoint, $serial, display: $display);
                     $results[] = ['op' => 'tap', 'ok' => true, 'tapped' => $res];
                     break;
 
@@ -268,20 +279,26 @@ final class InputManager
                         );
                         $results[] = ['op' => 'swipe', 'ok' => true, 'gesture' => $res];
                     } elseif (!empty($args['direction'])) {
-                        $screen = $adb->screenSize($serial) ?? ['width' => 1080, 'height' => 2400];
+                        $screen = $adb->displaySize($display ?? Helper::MAIN_DISPLAY, $serial) ?? throw new RuntimeException('Could not read selected display dimensions.');
                         $res = self::swipeDirection($adb, (string) $args['direction'], $screen, (int) ($args['duration_ms'] ?? 300), $serial, $display);
                         $results[] = ['op' => 'swipe', 'ok' => true, 'gesture' => $res];
+                    } else {
+                        throw new RuntimeException('Swipe requires a direction or four coordinates.');
                     }
                     break;
 
                 case 'type_text':
-                    $text = (string) ($args['text'] ?? '');
+                    if (!is_string($args['text'] ?? null)) { throw new RuntimeException('Text is required.'); }
+                    $text = $args['text'];
                     $typed = self::typeText($adb, $text, $serial, $display, $helper);
-                    $results[] = ['op' => 'type_text', 'ok' => $typed['verified'] !== false, 'length' => mb_strlen($text)] + $typed;
+                    if (($typed['verified'] ?? null) !== true) {
+                        return ['completed' => $completed, 'results' => $results, 'stopped_at' => $index, 'error' => 'Input was not verified; inspect before continuing.', 'failed_step' => $typed];
+                    }
+                    $results[] = ['op' => 'type_text', 'ok' => true, 'length' => mb_strlen($text)] + $typed;
                     break;
 
                 case 'press_button':
-                    $btn = (string) ($args['name'] ?? 'back');
+                    $btn = (string) ($args['name'] ?? throw new RuntimeException('Button name is required.'));
                     self::pressButton($adb, $btn, $serial, $display);
                     $results[] = ['op' => 'press_button', 'ok' => true, 'button' => $btn];
                     break;
@@ -294,14 +311,11 @@ final class InputManager
 
                 default:
                     throw new RuntimeException("Unsupported batch operation '{$op}'.");
+                }
+            } catch (RuntimeException $error) {
+                return ['completed' => $completed, 'results' => $results, 'stopped_at' => $index, 'error' => $error->getMessage()];
             }
-
             $completed++;
-
-            // Inject humanized anti-ban micro-jitter delay between actions (150ms ~ 350ms)
-            if ($completed < count($steps)) {
-                usleep(random_int(150000, 350000));
-            }
         }
 
         return ['completed' => $completed, 'results' => $results];

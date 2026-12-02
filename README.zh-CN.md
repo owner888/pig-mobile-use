@@ -21,7 +21,7 @@ pig install git:github.com/owner888/pig-mobile-use
 | `mobile_doctor` | 环境与 WDA 诊断，不自动启动服务 |
 | `mobile_connect` | 连接已启用无线调试的 Android |
 | `mobile_apps` | 列出 Android 已安装包名，或通过 devicectl / simctl 列出 iOS 应用 |
-| `mobile_observe` | 截图、控件树或两者 |
+| `mobile_observe` | 控件树（默认）、纯文字 OCR、截图或两者 |
 | `mobile_tree` | 精简控件树，带质量评估及 OCR/截图补充 |
 | `mobile_tap` | 点击节点的 `tap` 或截图中的坐标 |
 | `mobile_swipe` | 按方向或指定坐标滑动 |
@@ -32,7 +32,7 @@ pig install git:github.com/owner888/pig-mobile-use
 
 先调用 `mobile_ready()`。多台设备时指定 `platform: "android"` 或 `"ios"`，仍不明确时指定 `mobile_devices` 返回的 `device`。就绪成功后锁定当前设备，后续操作不自动换机。Android 支持按 serial 切换；iOS 真机与已启动的模拟器分别使用自己的配置和构建。换机或恢复连接时重新调用 ready。
 
-坐标统一使用截图像素。操作可附带 `observe: "tree"`、`"screenshot"` 或 `"both"`。输入未验证、操作后观察失败时先检查，不盲目重做。系统按键根据平台支持情况使用，iOS 无 Android 返回键。
+坐标统一使用截图像素，OCR 文字也提供可直接点击的 `tap`。操作可附带 `observe: "tree"`、`"ocr"`、`"screenshot"` 或 `"both"`。输入未验证、操作后观察失败时先检查，不盲目重做。系统按键根据平台支持情况使用，iOS 无 Android 返回键。
 
 `/mobile status`、`/mobile devices`、`/mobile screenshot`（先 ready）。平台辅助命令为 `/android`、`/iphone`，以及可选的 `android_*`、`iphone_*` 工具。Android 屏幕预览使用 `/api/android/stream`，统一 Web 预览留待后续完成。
 
@@ -100,7 +100,7 @@ devices/<UDID>/wda-process.json
 
 ## 共用感知及知识库
 
-截图短边最多 768 像素、长边最多 1568 像素。Android 和 iOS 将各自的控件树解析为统一证据，使用相同的屏幕区域和带标签目标评估算法。部分可用或不可用的控件树会附上截图；macOS Vision OCR 补充同一屏幕位置上控件树未表达的文字。质量评估不是可见性、可点击性的保证。
+截图短边最多 768 像素、长边最多 1568 像素。Android 和 iOS 将各自的控件树解析为统一证据，使用相同的屏幕区域和带标签目标评估算法。macOS Vision OCR 补充同一屏幕位置上控件树未表达的文字。默认 `image: "auto"` 在文字证据足够时不传图片；`image: "never"` 禁止 tree/ocr 返回图片，`image: "always"` 强制返回图片。自绘游戏可直接调用 `mobile_observe(mode: "ocr", image: "never")`，跳过原生控件树，只返回带点击坐标的文字。目标无法由文字定位时再请求截图。质量评估不是可见性、可点击性的保证。
 
 `skills/mobile-use/` 只有一个主 Skill，另有平台说明、24 份常用 App 任务指南以及消息发送确认规范。iOS 应用名称目录（`resources/apps.json`）收录 43 个通过 Apple 公开 Search 和 Lookup API 核验的常用应用，每条记录保存 Bundle ID、App Store ID、地区及发行商，运行时无需联网查询。指南不预设固定导航布局，以当前设备的实际观察为准。实测经验保存在包外的 pig agent 目录下 `mobile-use/notes/<平台>/<App ID>.md`。
 

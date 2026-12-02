@@ -13,6 +13,7 @@ import android.view.accessibility.AccessibilityWindowInfo;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.json.JSONObject;
@@ -75,9 +76,15 @@ final class ViewTree {
             int[] count = {0};
 
             if (windows != null) {
-                // Bottom to top, as they are drawn: the app first, a dialog or keyboard over it after.
-                for (int i = windows.size() - 1; i >= 0; i--) {
-                    AccessibilityNodeInfo root = windows.get(i).getRoot();
+                // Focused dialogs must survive the model's node limit. Ordinary app windows
+                // follow; keyboard nodes are kept last because typing has a dedicated tool.
+                List<AccessibilityWindowInfo> ordered = new ArrayList<>(windows);
+                ordered.sort((a, b) -> {
+                    int priority = Integer.compare(windowPriority(a), windowPriority(b));
+                    return priority != 0 ? priority : Integer.compare(b.getLayer(), a.getLayer());
+                });
+                for (AccessibilityWindowInfo window : ordered) {
+                    AccessibilityNodeInfo root = window.getRoot();
                     if (root != null) {
                         node(root, 0, 0, xml, count);
                     }
@@ -89,6 +96,12 @@ final class ViewTree {
         });
     }
 
+    private static int windowPriority(AccessibilityWindowInfo window) {
+        if (window.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) { return 3; }
+        if (window.isFocused() || window.isActive()) { return 0; }
+        return window.getType() == AccessibilityWindowInfo.TYPE_APPLICATION ? 1 : 2;
+    }
+
     /**
      * Puts text into the input field that has focus on a display, at its cursor (over its
      * selection), by setting the field's text — no keyboard, no clipboard. `input text` sends key
@@ -96,8 +109,8 @@ final class ViewTree {
      * keeps from an app that does not have the focus, and an app on a background screen does not.
      * Then the field is read back, so the reply says whether the text is really there.
      *
-     * A field drawn by the app itself (a game, a Unity or Flutter canvas) is no node, so there is
-     * nothing to set: `typed` false, and pig falls back to the clipboard.
+     * A custom-drawn field may have no editable accessibility node. Return an explicit failure
+     * so the host can decide which supported input path is appropriate.
      */
     static JSONObject type(Context context, int displayId, String text) throws Exception {
         return with(context, displayId, windows -> {
@@ -119,6 +132,10 @@ final class ViewTree {
                 return reply.put("typed", false).put("reason", "no input field has the focus on this screen");
             }
 
+            if (field.isPassword()) {
+                return reply.put("typed", false).put("reason", "secure_field");
+            }
+
             CharSequence shown = field.getText();
             String before = shown == null || field.isShowingHintText() ? "" : shown.toString();
             int start = field.getTextSelectionStart();
@@ -130,8 +147,9 @@ final class ViewTree {
             int from = Math.min(start, end);
             int to = Math.max(start, end);
 
+            String expected = before.substring(0, from) + text + before.substring(to);
             Bundle args = new Bundle();
-            args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, before.substring(0, from) + text + before.substring(to));
+            args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, expected);
             if (!field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
                 return reply.put("typed", false).put("reason", "the input field did not take the text");
             }
@@ -147,13 +165,11 @@ final class ViewTree {
             String id = field.getViewIdResourceName();
             reply.put("field", id != null ? id : String.valueOf(field.getClassName()));
 
-            if (field.isPassword()) {
-                // Read back as dots: nothing to compare.
-                return reply.put("verified", JSONObject.NULL);
+            if (!field.refresh()) {
+                return reply.put("verified", false);
             }
-            field.refresh();
             CharSequence now = field.getText();
-            return reply.put("verified", now != null && now.toString().contains(text)).put("text", now == null ? "" : now.toString());
+            return reply.put("verified", now != null && expected.equals(now.toString())).put("text", now == null ? "" : now.toString());
         });
     }
 
@@ -166,11 +182,11 @@ final class ViewTree {
         n.getBoundsInScreen(bounds);
 
         xml.append("<node index=\"").append(index).append('"');
-        attr(xml, "text", n.getText());
+        attr(xml, "text", n.isPassword() ? null : n.getText());
         attr(xml, "resource-id", n.getViewIdResourceName());
         attr(xml, "class", n.getClassName());
         attr(xml, "package", n.getPackageName());
-        attr(xml, "content-desc", n.getContentDescription());
+        attr(xml, "content-desc", n.isPassword() ? null : n.getContentDescription());
         flag(xml, "checkable", n.isCheckable());
         flag(xml, "checked", n.isChecked());
         flag(xml, "clickable", n.isClickable());
@@ -180,6 +196,7 @@ final class ViewTree {
         flag(xml, "scrollable", n.isScrollable());
         flag(xml, "long-clickable", n.isLongClickable());
         flag(xml, "password", n.isPassword());
+        flag(xml, "visible-to-user", n.isVisibleToUser());
         flag(xml, "selected", n.isSelected());
         xml.append(" bounds=\"[").append(bounds.left).append(',').append(bounds.top).append("][")
             .append(bounds.right).append(',').append(bounds.bottom).append("]\"");

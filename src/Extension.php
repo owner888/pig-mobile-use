@@ -108,10 +108,11 @@ final class Extension
             ));
         };
         $screen = ['type' => 'string', 'enum' => ['main', 'background'], 'description' => 'Default main. Background is Android only; open an app there first and keep specifying background.'];
-        $observe = ['type' => 'string', 'enum' => ['none', 'screenshot', 'tree', 'both'], 'description' => 'Observation after action, default none.'];
+        $observe = ['type' => 'string', 'enum' => ['none', 'tree', 'ocr', 'screenshot', 'both'], 'description' => 'Observation after action, default none. Prefer tree for native UI and ocr for text on a custom-drawn game.'];
+        $image = ['type' => 'string', 'enum' => ['auto', 'never', 'always'], 'description' => 'For tree/ocr: auto (default) sends an image only when text evidence is insufficient; never suppresses image data; always includes it. Screenshot/both always return images.'];
         $platform = ['type' => 'string', 'enum' => ['android', 'ios']];
         $maxNodes = ['type' => 'integer', 'minimum' => 1, 'maximum' => 200];
-        $action = ['screen' => $screen, 'observe' => $observe];
+        $action = ['screen' => $screen, 'observe' => $observe, 'image' => $image];
         $tool('devices', 'List available Android and iOS devices without changing the screen.', [], [], fn () => self::result($this->devices->discover() + ['selected' => $this->selected]));
         $tool('ready', 'Select a device and check readiness before a task. Specify platform/device if ambiguous. iOS starts its configured WDA build if needed. If locked, ask the person to unlock; do not act until ready=true.', [
             'platform' => $platform, 'device' => ['type' => 'string'], 'screenshot' => ['type' => 'boolean', 'description' => 'Include a screenshot, default false.'],
@@ -119,10 +120,10 @@ final class Extension
         $tool('doctor', 'Read local ADB/usbmuxd and WDA configuration/service status; does not start WDA or change the screen.', [], [], fn () => $this->doctor());
         $tool('connect', 'Connect an Android device with wireless debugging already enabled. For iOS configure IPHONE_WDA_URL instead.', ['address' => ['type' => 'string']], ['address'], fn ($id, $p) => $this->driver('android_connect', $id, $p));
         $tool('apps', 'List apps on the selected device. Android lists installed package IDs; iOS lists names and bundle IDs through devicectl or simctl.', [], [], fn () => $this->apps());
-        $tool('observe', 'Observe the selected screen. Coordinates are screenshot pixels. Both returns tree and screenshot.', [
-            'screen' => $screen, 'mode' => ['type' => 'string', 'enum' => ['screenshot', 'tree', 'both']], 'max_nodes' => $maxNodes,
+        $tool('observe', 'Observe the selected screen. Default tree (text first); ocr reads screen text without dumping the native tree, especially useful in games. Use screenshot or both only when a visual target is needed. Coordinates are screenshot pixels.', [
+            'screen' => $screen, 'mode' => ['type' => 'string', 'enum' => ['tree', 'ocr', 'screenshot', 'both']], 'max_nodes' => $maxNodes, 'image' => $image,
         ], [], fn ($id, $p) => $this->observe($id, $p));
-        $tool('tree', 'Read the compact view tree. Tap the returned node tap coordinates; use attached OCR/image when the tree is incomplete.', ['screen' => $screen, 'max_nodes' => $maxNodes], [], fn ($id, $p) => $this->observe($id, ['mode' => 'tree'] + $p));
+        $tool('tree', 'Preferred observation for native UI. Compact nodes with tap coordinates and OCR lines if needed; readable text is returned without image data by default. Use screenshot only for targets absent from text.', ['screen' => $screen, 'max_nodes' => $maxNodes, 'image' => $image], [], fn ($id, $p) => $this->observe($id, ['mode' => 'tree'] + $p));
         foreach ([
             'tap' => ['Tap a node tap coordinate or a point observed in the latest screenshot; never guess.', ['x' => ['type' => 'number'], 'y' => ['type' => 'number']], ['x', 'y']],
             'swipe' => ['Swipe by direction or four explicit screenshot coordinates.', ['direction' => ['type' => 'string', 'enum' => ['up', 'down', 'left', 'right']], 'from_x' => ['type' => 'number'], 'from_y' => ['type' => 'number'], 'to_x' => ['type' => 'number'], 'to_y' => ['type' => 'number'], 'duration_ms' => ['type' => 'integer']], []],
@@ -267,28 +268,123 @@ final class Extension
     private function observe(string $id, array $params): AgentToolResult
     {
         $device = $this->requireSelected();
-        $mode = $params['mode'] ?? 'screenshot';
-        if (!in_array($mode, ['screenshot', 'tree', 'both'], true)) {
+        $mode = $params['mode'] ?? 'tree';
+        $policy = self::imagePolicy($params);
+        if (!in_array($mode, ['screenshot', 'tree', 'ocr', 'both'], true)) {
             throw new RuntimeException('Invalid observation mode.');
         }
-        if ($mode === 'screenshot') {
+        if ($mode === 'screenshot' || $mode === 'ocr') {
             $shot = $this->call('observe', $id, ['mode' => 'screenshot'] + $params);
             $facts = self::facts($shot);
-            return self::result(['platform' => $device['platform'], 'device' => $device['device']] + ($facts['observation'] ?? $facts), self::images($shot));
+            $facts = $facts['observation'] ?? $facts;
+            $images = self::images($shot);
+            if ($mode === 'ocr') {
+                if (!Screen\VisionOcr::available()) {
+                    $facts['ocr'] = 'Vision OCR is unavailable on this host.';
+                } else {
+                    try {
+                        $lines = Screen\VisionOcr::recognize($facts['image_path'], $facts['viewport']['width'], $facts['viewport']['height']);
+                        $facts['ocr_lines'] = Screen\TreeText::missingLines($lines, []);
+                    } catch (RuntimeException $error) {
+                        $facts['ocr'] = 'OCR failed: ' . $error->getMessage();
+                    }
+                }
+            }
+            return $this->observationResult($device, $facts, $images, $mode, $policy);
         }
         $tree = $this->call('tree', $id, $params);
         $facts = self::facts($tree);
         $facts = $facts['observation'] ?? $facts;
         $images = self::images($tree);
-        if ($mode === 'both' && $images === []) {
+        if (($mode === 'both' || $policy === 'always') && $images === []) {
             $shot = $this->call('observe', $id, ['mode' => 'screenshot'] + $params);
             $shotFacts = self::facts($shot);
             $shotFacts = $shotFacts['observation'] ?? $shotFacts;
-            if (($shotFacts['viewport'] ?? null) !== ($facts['viewport'] ?? null)) {
-                throw new RuntimeException('Screen geometry changed during observation. Observe again before tapping.');
-            }
+            $facts = self::alignTreeToScreenshot($facts, $shotFacts);
             $facts['screenshot'] = $shotFacts;
             $images = self::images($shot);
+        }
+        return $this->observationResult($device, $facts, $images, $mode, $policy);
+    }
+
+    /** Correct encoder rounding only when the underlying Android display is still the same. */
+    public static function alignTreeToScreenshot(array $tree, array $shot): array
+    {
+        $oldApp = $tree['app'] ?? null;
+        $newApp = $shot['app'] ?? null;
+        if (is_string($oldApp) && $oldApp !== 'unknown' && is_string($newApp) && $newApp !== 'unknown' && $oldApp !== $newApp) {
+            throw new RuntimeException('Foreground app changed during observation. Observe again before tapping.');
+        }
+        $from = $tree['viewport'] ?? null;
+        $to = $shot['viewport'] ?? null;
+        $raw = $tree['screen_size'] ?? null;
+        $shotRaw = $shot['screen_size'] ?? null;
+        if ($raw !== null && $shotRaw !== null && $raw !== $shotRaw) {
+            throw new RuntimeException('Screen geometry changed during observation. Observe again before tapping.');
+        }
+        if ($from === $to) { return $tree; }
+        if ($raw === null || $raw !== $shotRaw || min($from['width'] ?? 0, $from['height'] ?? 0, $to['width'] ?? 0, $to['height'] ?? 0) <= 0) {
+            throw new RuntimeException('Screen geometry changed during observation. Observe again before tapping.');
+        }
+        $sx = $to['width'] / $from['width'];
+        $sy = $to['height'] / $from['height'];
+        foreach (['nodes', 'ocr_lines'] as $field) {
+            foreach ($tree[$field] ?? [] as $index => $node) {
+                if (count($node['rect'] ?? []) !== 4) { continue; }
+                [$x, $y, $w, $h] = $node['rect'];
+                $left = max(0, min($to['width'] - 1, (int) round($x * $sx)));
+                $top = max(0, min($to['height'] - 1, (int) round($y * $sy)));
+                $right = min($to['width'], (int) round(($x + $w) * $sx));
+                $bottom = min($to['height'], (int) round(($y + $h) * $sy));
+                if ($right <= $left || $bottom <= $top) { unset($tree[$field][$index]); continue; }
+                $tree[$field][$index]['rect'] = [$left, $top, $right - $left, $bottom - $top];
+                $tree[$field][$index]['tap'] = [$left + intdiv($right - $left, 2), $top + intdiv($bottom - $top, 2)];
+            }
+            if (isset($tree[$field])) { $tree[$field] = array_values($tree[$field]); }
+        }
+        $tree['viewport'] = $to;
+        $tree['pixel_to_point'] = $shot['pixel_to_point'];
+        return $tree;
+    }
+
+    private static function imagePolicy(array $params): string
+    {
+        $policy = $params['image'] ?? 'auto';
+        if (!in_array($policy, ['auto', 'never', 'always'], true)) {
+            throw new RuntimeException('Invalid image policy.');
+        }
+        return $policy;
+    }
+
+    /** Whether an already captured image should be sent to the model. */
+    public static function includeObservationImage(array $facts, string $mode, string $policy): bool
+    {
+        if (in_array($mode, ['screenshot', 'both'], true) || $policy === 'always') { return true; }
+        if ($policy === 'never') { return false; }
+        if (!empty($facts['ocr_lines'])) { return false; }
+        if ($mode === 'tree' && ($facts['tree_quality'] ?? null) === 'partial' && array_key_exists('ocr_lines', $facts)) {
+            foreach ($facts['nodes'] ?? [] as $node) {
+                if (Screen\TreeText::labels($node) !== []) { return false; }
+            }
+        }
+        return true;
+    }
+
+    private function observationResult(array $device, array $facts, array $images, string $mode, string $policy): AgentToolResult
+    {
+        foreach ($facts['ocr_lines'] ?? [] as $index => $line) {
+            $rect = $line['rect'] ?? [];
+            if (count($rect) === 4 && $rect[2] > 0 && $rect[3] > 0) {
+                $facts['ocr_lines'][$index]['tap'] = [(int) round($rect[0] + $rect[2] / 2), (int) round($rect[1] + $rect[3] / 2)];
+            }
+        }
+        if (!self::includeObservationImage($facts, $mode, $policy)) {
+            $images = [];
+            unset($facts['image_path']);
+        }
+        $facts['image_attached'] = $images !== [];
+        if (!$facts['image_attached'] && ($mode === 'ocr' || ($facts['tree_quality'] ?? 'adequate') !== 'adequate')) {
+            $facts['image_hint'] = 'Use visible text targets; request mobile_observe(mode="screenshot") if the target is not represented or the screen is ambiguous.';
         }
         return self::result(['platform' => $device['platform'], 'device' => $device['device']] + $facts, $images);
     }
@@ -298,13 +394,14 @@ final class Extension
         $device = $this->requireSelected();
         $args = $params;
         $observe = $args['observe'] ?? 'none';
-        if (!in_array($observe, ['none', 'screenshot', 'tree', 'both'], true)) {
+        self::imagePolicy($args);
+        if (!in_array($observe, ['none', 'screenshot', 'tree', 'ocr', 'both'], true)) {
             throw new RuntimeException('Invalid post-action observation mode.');
         }
         if (isset($args['submit']) && $args['submit'] !== false) {
             throw new RuntimeException('Submit separately after checking the input.');
         }
-        unset($args['observe'], $args['submit']);
+        unset($args['observe'], $args['submit'], $args['image']);
         $args = self::actionArgs($device['platform'], $op, $args);
         $result = $this->call($op, $id, $args);
         $facts = ['platform' => $device['platform'], 'device' => $device['device']] + self::facts($result);
@@ -315,7 +412,7 @@ final class Extension
     {
         switch ($op) {
             case 'tap':
-                if (!isset($args['x'], $args['y']) || !is_numeric($args['x']) || !is_numeric($args['y']) || $args['x'] < 0 || $args['y'] < 0) {
+                if (!isset($args['x'], $args['y']) || !is_numeric($args['x']) || !is_numeric($args['y']) || !is_finite((float) $args['x']) || !is_finite((float) $args['y']) || $args['x'] < 0 || $args['y'] < 0) {
                     throw new RuntimeException('Tap requires nonnegative coordinates.');
                 }
                 break;
@@ -326,7 +423,7 @@ final class Extension
                 }
                 if ($explicit) {
                     foreach (['from_x', 'from_y', 'to_x', 'to_y'] as $coordinate) {
-                        if (!is_numeric($args[$coordinate]) || $args[$coordinate] < 0) {
+                        if (!is_numeric($args[$coordinate]) || !is_finite((float) $args[$coordinate]) || $args[$coordinate] < 0) {
                             throw new RuntimeException('Swipe coordinates must be nonnegative numbers.');
                         }
                     }
@@ -362,7 +459,7 @@ final class Extension
     {
         if (($params['observe'] ?? 'none') !== 'none') {
             try {
-                $obs = $this->observe($id, ['mode' => $params['observe'], 'screen' => $params['screen'] ?? 'main']);
+                $obs = $this->observe($id, ['mode' => $params['observe'], 'screen' => $params['screen'] ?? 'main', 'image' => self::imagePolicy($params)]);
                 $facts['observation'] = self::facts($obs);
                 $images = self::images($obs);
             } catch (RuntimeException $error) {
@@ -383,12 +480,16 @@ final class Extension
         if (!in_array($screen, ['main', 'background'], true) || ($device['platform'] === 'ios' && $screen !== 'main')) {
             throw new RuntimeException('Screen not supported on the selected platform.');
         }
-        if (!in_array($params['observe'] ?? 'none', ['none', 'screenshot', 'tree', 'both'], true)) {
+        self::imagePolicy($params);
+        if (!in_array($params['observe'] ?? 'none', ['none', 'screenshot', 'tree', 'ocr', 'both'], true)) {
             throw new RuntimeException('Invalid post-action observation mode.');
         }
         $prepared = [];
         foreach ($steps as $step) {
-            $op = $step['op'] ?? '';
+            if (!is_array($step) || !is_string($step['op'] ?? null)) {
+                throw new RuntimeException('Each batch step must contain an operation.');
+            }
+            $op = $step['op'];
             $args = $step['args'] ?? [];
             if (!is_array($args)) {
                 throw new RuntimeException('Batch arguments must be an object.');
@@ -396,32 +497,43 @@ final class Extension
             if (isset($args['submit']) && $args['submit'] !== false) {
                 throw new RuntimeException('Submit separately after checking the input.');
             }
+            if ($op === 'wait' && (!is_numeric($args['seconds'] ?? 1) || !is_finite((float) ($args['seconds'] ?? 1)))) {
+                throw new RuntimeException('Wait duration must be a finite number.');
+            }
             $args = $op === 'wait' ? ['seconds' => max(0.1, min(10.0, (float) ($args['seconds'] ?? 1)))] : self::actionArgs($device['platform'], $op, $args);
             $prepared[] = [$op, $args];
         }
-        $done = [];
-        $facts = ['platform' => $device['platform'], 'device' => $device['device']];
-        foreach ($prepared as $index => [$op, $args]) {
-            try {
-                if ($op === 'wait') {
-                    \Fiber::getCurrent() !== null ? \Pig\Async\Async::delay($args['seconds']) : usleep((int) ($args['seconds'] * 1e6));
-                    $stepFacts = ['seconds' => $args['seconds']];
-                } else {
-                    unset($args['observe'], $args['submit']);
-                    $stepFacts = self::facts($this->call($op, $id, ['screen' => $params['screen'] ?? 'main', 'observe' => 'none'] + $args));
+        $run = function () use ($prepared, $device, $id, $screen): array {
+            $done = [];
+            $facts = ['platform' => $device['platform'], 'device' => $device['device']];
+            foreach ($prepared as $index => [$op, $args]) {
+                try {
+                    if ($op === 'wait') {
+                        \Fiber::getCurrent() !== null ? \Pig\Async\Async::delay($args['seconds']) : usleep((int) ($args['seconds'] * 1e6));
+                        $stepFacts = ['seconds' => $args['seconds']];
+                    } else {
+                        unset($args['observe'], $args['submit'], $args['image']);
+                        $stepFacts = self::facts($this->call($op, $id, ['screen' => $screen, 'observe' => 'none'] + $args));
+                    }
+                    if (($stepFacts['success'] ?? true) === false || ($op === 'type_text' && ($stepFacts['verified'] ?? null) !== true)) {
+                        $facts['failed_step'] = $stepFacts;
+                        throw new RuntimeException('Step failed or input was not verified. Inspect before continuing.');
+                    }
+                    $done[] = ['op' => $op] + $stepFacts;
+                } catch (RuntimeException $error) {
+                    $facts['stopped_at'] = $index;
+                    $facts['error'] = $error->getMessage();
+                    break;
                 }
-                if (($stepFacts['success'] ?? true) === false || ($op === 'type_text' && ($stepFacts['verified'] ?? null) !== true)) {
-                    $facts['failed_step'] = $stepFacts;
-                    throw new RuntimeException('Step failed or input was not verified. Inspect before continuing.');
-                }
-                $done[] = ['op' => $op] + $stepFacts;
-            } catch (RuntimeException $error) {
-                $facts['stopped_at'] = $index;
-                $facts['error'] = $error->getMessage();
-                break;
             }
-        }
-        return $this->after($id, $params, $facts + ['completed' => count($done), 'results' => $done]);
+            return $facts + ['completed' => count($done), 'results' => $done];
+        };
+        // An already validated Android virtual display can be reused for adjacent steps.
+        // Launching another app stays on the ordinary path (orientation and focus may change).
+        $pin = $device['platform'] === 'android' && $screen === 'background'
+            && !in_array('launch_app', array_column($prepared, 0), true);
+        $facts = $pin ? $this->androidHelper->withBackgroundBatch($device['device'], $run) : $run();
+        return $this->after($id, $params, $facts);
     }
 
     private static function json(array $facts): string

@@ -30,7 +30,9 @@ final class TreeText
         $missing = [];
         foreach ($lines as $line) {
             $text = self::normalize((string) ($line['text'] ?? ''));
-            if (($line['confidence'] ?? 0) < 0.7 || $text === '' || (mb_strlen($text) === 1 && !preg_match('/^\p{N}$/u', $text))) {
+            // Vision often reports clear isolated digits and short UI labels at confidence 0.5.
+            // Keep that measured useful evidence; callers still see confidence for ambiguity.
+            if (($line['confidence'] ?? 0) < 0.5 || $text === '' || (mb_strlen($text) === 1 && !preg_match('/^\p{N}$/u', $text))) {
                 continue;
             }
             $found = false;

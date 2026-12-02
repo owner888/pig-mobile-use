@@ -83,6 +83,9 @@ final class ScreenCapture
         int $maxShort = self::MAX_SHORT_SIDE,
         int $maxLong = self::MAX_LONG_SIDE
     ): array {
+        if (min($width, $height, $maxShort, $maxLong) <= 0) {
+            throw new RuntimeException('Screen dimensions must be positive.');
+        }
         $short = min($width, $height);
         $long = max($width, $height);
 
@@ -133,6 +136,12 @@ final class ScreenCapture
         ];
     }
 
+    private static function jpegMatches(string $path, int $width, int $height): bool
+    {
+        $size = is_file($path) ? @getimagesize($path) : false;
+        return $size !== false && $size[0] === $width && $size[1] === $height && ($size[2] ?? null) === IMAGETYPE_JPEG;
+    }
+
     /**
      * Process raw screencap bytes into an optimized JPEG with exact coordinate ratios.
      *
@@ -150,8 +159,8 @@ final class ScreenCapture
     public static function process(string $rawPng): array
     {
         $dims = self::pngDimensions($rawPng);
-        if ($dims === null) {
-            throw new RuntimeException('Invalid PNG screenshot stream received from the device.');
+        if ($dims === null || !str_ends_with($rawPng, "\x00\x00\x00\x00IEND\xae\x42\x60\x82")) {
+            throw new RuntimeException('Invalid or incomplete PNG screenshot stream received from the device.');
         }
 
         $rawW = $dims['width'];
@@ -164,7 +173,9 @@ final class ScreenCapture
         $pngPath = $paths['png'];
         $jpgPath = $paths['jpg'];
 
-        file_put_contents($pngPath, $rawPng);
+        if (file_put_contents($pngPath, $rawPng) !== strlen($rawPng)) {
+            throw new RuntimeException('Could not save the complete screenshot.');
+        }
 
         // Calculate coordinate conversion: [real_x / target_x, real_y / target_y]
         $pixelToPoint = [
@@ -183,7 +194,7 @@ final class ScreenCapture
                 '--out', $jpgPath,
             ];
             [$exit] = Process::run($cmd, timeout: 8.0);
-            if ($exit === 0 && file_exists($jpgPath) && filesize($jpgPath) > 32) {
+            if ($exit === 0 && self::jpegMatches($jpgPath, $targetW, $targetH)) {
                 // Remove temporary original PNG to save disk
                 unlink($pngPath);
                 $jpgData = (string) file_get_contents($jpgPath);
@@ -200,6 +211,7 @@ final class ScreenCapture
             }
         }
 
+        if (is_file($jpgPath)) { unlink($jpgPath); }
         // 2. Try PHP GD extension if available
         if (function_exists('imagecreatefromstring') && function_exists('imagejpeg')) {
             set_error_handler(static fn (): bool => true);
@@ -212,7 +224,7 @@ final class ScreenCapture
                         imagejpeg($dst, $jpgPath, self::JPEG_QUALITY);
                         imagedestroy($dst);
                         imagedestroy($src);
-                        if (file_exists($jpgPath) && filesize($jpgPath) > 32) {
+                        if (self::jpegMatches($jpgPath, $targetW, $targetH)) {
                             unlink($pngPath);
                             $jpgData = (string) file_get_contents($jpgPath);
                             return [
@@ -233,6 +245,7 @@ final class ScreenCapture
             }
         }
 
+        if (is_file($jpgPath)) { unlink($jpgPath); }
         // Fallback: return raw PNG
         return [
             'path' => $pngPath,

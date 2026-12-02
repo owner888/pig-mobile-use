@@ -1,12 +1,17 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 (2026-12-02)
 
 - Unified Android and iOS device operations with explicit device selection, app lookup and bounded batches.
 - Independent per-device iOS setup, signed builds, diagnostics, logs, process ownership and explicit WDA version updates through `/mobile ios` commands.
 - Apple iOS Simulator discovery, dedicated simulator builds and local ports, and installed app listing with simctl.
 - Complete framed WDA HTTP responses without waiting for connection closure; release operation locks and wait for physical-device or simulator ports to close on stop.
 - Common screenshot processing, shared screen-region accessibility assessment and location-aware Vision OCR matching on both platforms.
+- Text-first observation, direct OCR mode with tap coordinates, optional image output, and screenshot-free Android readiness with platform-scoped discovery.
+- Reuse one Android XML parse for screen assessment and OCR, avoid duplicate focus queries and preflight pings for safe reads, and reuse the checked background display during short batches.
 - Android virtual displays and Unicode text input, with display-scoped foreground detection, selected-device background release and stale helper forward cleanup.
+- Android Helper v8: validate actual display and decoded image geometry, stream the first H.264 frame directly to FFmpeg, prioritize focused windows, clip visible targets, verify full input text, and refuse insecure or unverified follow-up actions.
+- Calibrate OCR confidence to retain useful short labels and digits verified on real screens.
+- Real-device acceptance on Android main/background displays, Apple iOS Simulator, and USB iPhone, including mixed-language and multiline input, rotation, device isolation, and service lifecycle.
 - Independent iOS app name catalog with 43 entries cross-verified through Apple Search and App Store ID Lookup.
 - One mobile-use skill with independently written app task guides, messaging authorization rules and per-app experience notes.

@@ -113,6 +113,14 @@ final class AndroidUseExtensionTest extends TestCase
         $this->assertNull(ScreenCapture::pngDimensions("\x89PNG\r\n\x1a\nshort"));
     }
 
+    public function testIncompletePngIsNotAcceptedAsARealScreenshot(): void
+    {
+        $header = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x04\x38\x00\x00\x09\x60";
+        self::assertNotNull(ScreenCapture::pngDimensions($header));
+        $this->expectExceptionMessage('incomplete PNG');
+        ScreenCapture::process($header);
+    }
+
     public function testScreenshotsGoWhereTheExtensionIsTold(): void
     {
         // The extension hands over `artifactsDirectory()`, which an incognito session points at
@@ -161,15 +169,12 @@ final class AndroidUseExtensionTest extends TestCase
     {
         $adb = new AdbClient('/bin/echo');
 
-        // Tap on scaled screenshot (200, 400) with ratio [1.5, 1.5] without jitter
-        $res = InputManager::tap($adb, 200.0, 400.0, [1.5, 1.5], humanJitter: false);
+        $res = InputManager::tap($adb, 200.0, 400.0, [1.5, 1.5]);
         $this->assertSame(300, $res['real_x']);
         $this->assertSame(600, $res['real_y']);
-
-        // With anti-ban human jitter
-        $jittered = InputManager::tap($adb, 200.0, 400.0, [1.5, 1.5], humanJitter: true);
-        $this->assertGreaterThanOrEqual(298, $jittered['real_x']);
-        $this->assertLessThanOrEqual(302, $jittered['real_x']);
+        InputManager::assertPointInViewport(99, 199, ['width' => 100, 'height' => 200]);
+        $this->expectExceptionMessage('outside the observed Android display');
+        InputManager::assertPointInViewport(100, 200, ['width' => 100, 'height' => 200]);
     }
 
     public function testInputManagerSwipeDirectionCalculations(): void
@@ -225,11 +230,14 @@ XML;
         ];
 
         $res = InputManager::batch($adb, $steps, [1.0, 1.0]);
-        $this->assertSame(3, $res['completed']);
-        $this->assertCount(3, $res['results']);
+        $this->assertSame(1, $res['completed']);
+        $this->assertCount(1, $res['results']);
         $this->assertSame('tap', $res['results'][0]['op']);
-        $this->assertSame('type_text', $res['results'][1]['op']);
-        $this->assertSame('press_button', $res['results'][2]['op']);
+        $this->assertSame(1, $res['stopped_at']);
+        $this->assertArrayHasKey('failed_step', $res);
+        $ok = InputManager::batch($adb, [$steps[0], $steps[2]], [1.0, 1.0]);
+        $this->assertSame(2, $ok['completed']);
+        $this->assertSame('press_button', $ok['results'][1]['op']);
     }
 
     public function testScreenCaptureCreateArtifactPath(): void

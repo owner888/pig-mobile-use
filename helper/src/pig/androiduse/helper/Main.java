@@ -37,7 +37,7 @@ import java.util.Map;
  */
 public final class Main {
     /** Bumped with every change to the protocol; pig restarts a helper whose version differs. */
-    static final int VERSION = 7;
+    static final int VERSION = 8;
 
     private static final long IDLE_MS = 15 * 60 * 1000;
 

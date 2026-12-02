@@ -27,7 +27,7 @@ final class TreeParser
      *
      * @param int|null $total set to how many useful nodes the tree has, those past $maxNodes included
      */
-    public static function parse(string $xmlContent, array $pixelToPoint = [1.0, 1.0], int $maxNodes = 60, ?int &$total = null, ?array &$evidence = null): array
+    public static function parse(string $xmlContent, array $pixelToPoint = [1.0, 1.0], int $maxNodes = 60, ?int &$total = null, ?array &$evidence = null, ?array $viewport = null): array
     {
         $total = 0;
         if ($evidence !== null) { $evidence = []; }
@@ -51,7 +51,7 @@ final class TreeParser
         $scaleX = $pixelToPoint[0] > 0 ? (1.0 / $pixelToPoint[0]) : 1.0;
         $scaleY = $pixelToPoint[1] > 0 ? (1.0 / $pixelToPoint[1]) : 1.0;
 
-        self::walk($xml, $nodes, $scaleX, $scaleY, $maxNodes, $total, $evidence);
+        self::walk($xml, $nodes, $scaleX, $scaleY, $maxNodes, $total, $evidence, $viewport);
 
         return $nodes;
     }
@@ -71,16 +71,21 @@ final class TreeParser
         float $scaleY,
         int $maxNodes,
         int &$total,
-        ?array &$evidence
+        ?array &$evidence,
+        ?array $viewport
     ): void {
 
         $attrs = $element->attributes();
         if ($attrs !== null && isset($attrs['bounds'])) {
             $boundsStr = (string) $attrs['bounds'];
             $rect = self::parseBounds($boundsStr, $scaleX, $scaleY);
-
-            $text = trim((string) ($attrs['text'] ?? ''));
-            $desc = trim((string) ($attrs['content-desc'] ?? ''));
+            if ($rect !== null && $viewport !== null) {
+                $rect[2] = max(0, min($rect[2], $viewport['width'] - $rect[0]));
+                $rect[3] = max(0, min($rect[3], $viewport['height'] - $rect[1]));
+            }
+            $secure = (string) ($attrs['password'] ?? 'false') === 'true';
+            $text = $secure ? '' : trim((string) ($attrs['text'] ?? ''));
+            $desc = $secure ? '' : trim((string) ($attrs['content-desc'] ?? ''));
             $resId = trim((string) ($attrs['resource-id'] ?? ''));
             $class = (string) ($attrs['class'] ?? '');
             $clickable = ((string) ($attrs['clickable'] ?? 'false')) === 'true';
@@ -94,7 +99,7 @@ final class TreeParser
             }
 
             // Keep the compact tool result separate from quality-assessment evidence.
-            $isInteresting = ($text !== '' || $desc !== '' || $clickable);
+            $isInteresting = ($text !== '' || $desc !== '' || $clickable || $secure);
 
             if ($visible && $hasArea && $isInteresting) {
 
@@ -120,6 +125,9 @@ final class TreeParser
                 if ($clickable) {
                     $item['clickable'] = true;
                 }
+                if ($secure) {
+                    $item['secure'] = true;
+                }
 
                 $total++;
                 if (count($nodes) < $maxNodes) {
@@ -129,7 +137,7 @@ final class TreeParser
         }
 
         foreach ($element->children() as $child) {
-            self::walk($child, $nodes, $scaleX, $scaleY, $maxNodes, $total, $evidence);
+            self::walk($child, $nodes, $scaleX, $scaleY, $maxNodes, $total, $evidence, $viewport);
         }
     }
 

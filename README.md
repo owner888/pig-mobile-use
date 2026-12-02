@@ -21,7 +21,7 @@ For local development: `pig install ./path/to/pig-mobile-use`.
 | `mobile_doctor` | Read environment and WDA diagnostics without starting WDA |
 | `mobile_connect` | Connect an Android device with wireless debugging enabled |
 | `mobile_apps` | List installed packages (Android) or app names and IDs (iOS via devicectl or simctl) |
-| `mobile_observe` | Screenshot, tree, or both |
+| `mobile_observe` | Tree (default), text-only OCR, screenshot, or both |
 | `mobile_tree` | Compact accessibility tree with quality, OCR/image fallback |
 | `mobile_tap` | Tap a node's `tap` or an observed screenshot coordinate |
 | `mobile_swipe` | Direction or explicit coordinates |
@@ -32,7 +32,7 @@ For local development: `pig install ./path/to/pig-mobile-use`.
 
 Call `mobile_ready()` first. If discovery finds multiple available devices, pass `platform: "android"` or `"ios"` and, if necessary, `device` from `mobile_devices`. Successful readiness pins that device for subsequent mobile calls. Never switch devices implicitly. Android supports explicit serial selection; each iOS device or booted Simulator has its own configuration and build. Re-run readiness to switch or recover.
 
-All screen coordinates are in the returned screenshot's pixels. Actions can request `observe: "tree"`, `"screenshot"` or `"both"`. If input is unverified or an observation fails, inspect before continuing; do not replay uncertain actions. Hardware button support differs by platform. iOS has no Android back button.
+All screen coordinates are in screenshot pixels, including OCR line `tap` points. Actions can request `observe: "tree"`, `"ocr"`, `"screenshot"` or `"both"`. If input is unverified or an observation fails, inspect before continuing; do not replay uncertain actions. Hardware button support differs by platform. iOS has no Android back button.
 
 `/mobile status`, `/mobile devices`, `/mobile screenshot` (after readiness). Additional platform controls are available through `/android`, `/iphone` and opt-in `android_*`/`iphone_*` tools. The Android screen viewer uses `/api/android/stream`. A unified web viewer is not yet available.
 
@@ -100,7 +100,7 @@ Device configuration is read only from the Mobile Use state directory. `IPHONE_U
 
 ## Shared knowledge and perception
 
-Screenshots are fitted to at most 768px short side and 1568px long side. Android and iOS normalize their accessibility evidence and use the same screen-region and labelled-target assessment. Partial or unusable trees include a screenshot; macOS Vision OCR adds text not already represented at the same screen location. A quality estimate is not proof of visibility or hittability.
+Screenshots are fitted to at most 768px short side and 1568px long side. Android and iOS normalize their accessibility evidence and use the same screen-region and labelled-target assessment. macOS Vision OCR supplements weak trees with text not already represented at the same location. The default `image: "auto"` returns text without image data when useful OCR evidence is available; `image: "never"` always suppresses image data for tree/ocr, and `image: "always"` explicitly includes it. For self-drawn games, `mobile_observe(mode: "ocr", image: "never")` skips the native tree and returns text with tap coordinates. Request a real screenshot when the target is not represented by text. A quality estimate is not proof of visibility or hittability.
 
 `skills/mobile-use/` contains a single skill, platform notes, 24 app task guides and messaging confirmation guidance. The iOS name catalog (`resources/apps.json`) contains 43 common apps verified by Apple's public Search and Lookup APIs. Each record includes its bundle ID, App Store ID, storefront and seller; no network lookup is needed at runtime. App task guides do not assume a fixed navigation layout; actual device observations take precedence. Personal observations are stored outside the package under the pig agent directory, `mobile-use/notes/<platform>/<app-id>.md`.
 

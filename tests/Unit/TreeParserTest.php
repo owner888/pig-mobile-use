@@ -31,10 +31,22 @@ final class TreeParserTest extends TestCase
         $this->assertSame(0, $none);
     }
 
+    public function testOnlyVisibleClippedNodesAreEmittedAndPasswordsAreRedacted(): void
+    {
+        $xml = '<hierarchy><node class="android.widget.Button" text="Visible" bounds="[80,20][140,80]"/><node class="android.widget.TextView" text="Hidden" visible-to-user="false" bounds="[0,0][40,40]"/><node class="android.widget.TextView" text="Outside" bounds="[120,20][140,50]"/><node class="android.widget.EditText" text="sample-secret" content-desc="sample-secret" password="true" clickable="true" bounds="[10,20][70,60]"/></hierarchy>';
+        $evidence = [];
+        $nodes = TreeParser::parse($xml, [1.0, 1.0], 60, $total, $evidence, ['width' => 100, 'height' => 100]);
+        self::assertCount(2, $nodes);
+        self::assertSame([80, 20, 20, 60], $nodes[0]['rect']);
+        self::assertSame([90, 50], $nodes[0]['tap']);
+        self::assertTrue($nodes[1]['secure']);
+        self::assertStringNotContainsString('sample-secret', json_encode([$nodes, $evidence]));
+    }
+
     public function testAnEmptyBackgroundScreenSaysWhyAndWhatToDo(): void
     {
         $this->assertStringContainsString('no app has been opened on it yet', Helper::emptyScreen(false));
         $this->assertStringContainsString('closed, with the app on it, after 15 minutes', Helper::emptyScreen(true));
-        $this->assertStringContainsString('android_launch_app(screen="background")', Helper::emptyScreen(true));
+        $this->assertStringContainsString('mobile_launch_app(screen="background")', Helper::emptyScreen(true));
     }
 }

@@ -17,7 +17,7 @@ final class TreeQuality
     public static function ofTree(string $xml, ?array $viewport = null): array
     {
         $evidence = [];
-        TreeParser::parse($xml, maxNodes: 0, evidence: $evidence);
+        TreeParser::parse($xml, maxNodes: 0, evidence: $evidence, viewport: $viewport);
         if ($evidence === []) {
             return ['quality' => self::UNUSABLE, 'reason' => 'no_accessibility_nodes'];
         }

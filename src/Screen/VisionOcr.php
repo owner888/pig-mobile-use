@@ -69,20 +69,18 @@ final class VisionOcr
                 continue;
             }
 
-            $x = (float) ($o['x'] ?? 0);
-            $y = (float) ($o['y'] ?? 0);
-            $w = (float) ($o['w'] ?? 0);
-            $h = (float) ($o['h'] ?? 0);
-
+            if (!isset($o['x'], $o['y'], $o['w'], $o['h']) || !is_numeric($o['x']) || !is_numeric($o['y']) || !is_numeric($o['w']) || !is_numeric($o['h'])) { continue; }
+            $x = (float) $o['x']; $y = (float) $o['y']; $w = (float) $o['w']; $h = (float) $o['h'];
+            if (!is_finite($x) || !is_finite($y) || !is_finite($w) || !is_finite($h) || $w <= 0 || $h <= 0) { continue; }
+            $left = max(0, (int) round($x * $width));
+            $top = max(0, (int) round((1.0 - $y - $h) * $height));
+            $right = min($width, (int) round(($x + $w) * $width));
+            $bottom = min($height, (int) round((1.0 - $y) * $height));
+            if ($right <= $left || $bottom <= $top) { continue; }
             $lines[] = [
                 'text' => trim($o['text']),
                 'confidence' => round((float) ($o['confidence'] ?? 0), 2),
-                'rect' => [
-                    (int) round($x * $width),
-                    (int) round((1.0 - $y - $h) * $height),
-                    (int) round($w * $width),
-                    (int) round($h * $height),
-                ],
+                'rect' => [$left, $top, $right - $left, $bottom - $top],
             ];
         }
 

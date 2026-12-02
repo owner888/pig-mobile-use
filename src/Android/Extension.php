@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace PigMobileUse\Android;
 
 use PigMobileUse\Screen\VisionOcr;
-
+use PigMobileUse\Screen\TreeQuality as ScreenTreeQuality;
+use PigMobileUse\Screen\TreeText;
 use PigMobileUse\Screen\ScreenCapture;
 
 use Pig\Agent\AgentToolResult;
@@ -41,16 +42,19 @@ final class Extension
          * (screenshots, tree rects) times this are the device's. Set by every screenshot and every
          * tree read of that screen, so a tap goes where the last look at that screen said.
          *
-         * @var array<int, array{float, float}>
+         * @var array<string, array{float, float}>
          */
         $scales = [];
+        $viewports = [];
 
-        /** A screen's ratio; never looked at yet, the one a screenshot of its `wm size` would have. */
-        $scaleOf = static function (?int $display, ?string $serial) use ($adb, &$scales): array {
+        /** A screen's ratio; before first observation use that display's logical geometry. */
+        $scaleOf = static function (?int $display, ?string $serial) use ($adb, &$scales, &$viewports): array {
             $key = ($serial ?? '') . ':' . ($display ?? Helper::MAIN_DISPLAY);
             if (!isset($scales[$key])) {
-                $size = $adb->screenSize($serial) ?? throw new \RuntimeException('Could not read the screen size (`wm size`) to place the coordinates.');
-                $scales[$key] = ScreenCapture::spaceFor($size['width'], $size['height'])['pixel_to_point'];
+                $size = $adb->displaySize($display ?? Helper::MAIN_DISPLAY, $serial) ?? throw new \RuntimeException('Could not read the selected display dimensions. Observe it before tapping.');
+                $space = ScreenCapture::spaceFor($size['width'], $size['height']);
+                $scales[$key] = $space['pixel_to_point'];
+                $viewports[$key] = $space['viewport'];
             }
 
             return $scales[$key];
@@ -80,7 +84,7 @@ final class Extension
         $pig->registerCommand(
             name: 'android',
             description: 'Android device controller: /android status | connect <ip:port> | screenshot | background [off]',
-            handler: static function (string $args, $ctx) use ($adb, $helper, &$scales): void {
+            handler: static function (string $args, $ctx) use ($adb, $helper, &$scales, &$viewports): void {
                 $parts = preg_split('/\s+/', trim($args), 2, PREG_SPLIT_NO_EMPTY);
                 $sub = strtolower($parts[0] ?? 'status');
                 $param = trim($parts[1] ?? '');
@@ -149,6 +153,7 @@ final class Extension
                     }
 
                     $scales[$param . ':' . Helper::MAIN_DISPLAY] = $processed['pixel_to_point'];
+                    $viewports[$param . ':' . Helper::MAIN_DISPLAY] = ['width' => $processed['width'], 'height' => $processed['height']];
                     $methodTag = ($processed['method'] ?? '') === 'hardware_h264' ? ' (⚡ hardware accelerated)' : '';
                     $ctx->ui->notify(
                         "📸 Screenshot captured{$methodTag}: {$processed['width']}x{$processed['height']} " .
@@ -191,13 +196,14 @@ final class Extension
         // -------------------------------------------------------------------------
         // Helper: take observation
         // -------------------------------------------------------------------------
-        $observeScreen = static function (?string $serial = null, ?int $display = null) use ($adb, $helper, &$scales): array {
+        $observeScreen = static function (?string $serial = null, ?int $display = null) use ($adb, $helper, &$scales, &$viewports): array {
             $processed = $display === null ? $adb->captureScreen($serial) : $helper->screenshot($serial, $display);
             if ($processed === null) {
                 throw new \RuntimeException('Failed to capture screen from Android device via ADB.');
             }
 
             $scales[($serial ?? '') . ':' . ($display ?? Helper::MAIN_DISPLAY)] = $processed['pixel_to_point'];
+            $viewports[($serial ?? '') . ':' . ($display ?? Helper::MAIN_DISPLAY)] = ['width' => $processed['width'], 'height' => $processed['height']];
             $focus = $display === null ? $adb->currentFocus($serial) : $adb->displayFocus($display, $serial);
 
             return [
@@ -208,6 +214,7 @@ final class Extension
                 'viewport_width' => $processed['width'],
                 'viewport_height' => $processed['height'],
                 'pixel_to_point' => $processed['pixel_to_point'],
+                'capture_method' => $processed['method'] ?? null,
                 'image' => [
                     'path' => $processed['path'],
                     'mimeType' => $processed['mimeType'],
@@ -240,7 +247,7 @@ final class Extension
                     'adb_path' => $available ? $adb->binary() : null,
                     'adb_version' => $available ? $adb->version() : null,
                     'ffmpeg_available' => $available ? ($adb->ffmpegBinary() !== null) : false,
-                    'hardware_accelerated' => $available ? ($adb->ffmpegBinary() !== null) : false,
+                    'hardware_accelerated' => null, // Only a real capture can establish which encoder this device supports.
                     'devices' => $available ? $adb->devices() : [],
                     'screen_size' => $available ? $adb->screenSize($serial) : null,
                     'foreground' => $available ? $adb->currentFocus($serial) : null,
@@ -269,7 +276,7 @@ final class Extension
                     'screenshot' => ['type' => 'boolean', 'description' => 'Whether to include screenshot. Default true.'],
                 ],
             ],
-            execute: static function (string $id, array $params) use ($adb, $observeScreen): AgentToolResult {
+            execute: static function (string $id, array $params) use ($adb, $observeScreen, &$scales, &$viewports): AgentToolResult {
                 $serial = $params['serial'] ?? null;
                 if (!$adb->isAvailable()) {
                     throw new \RuntimeException('ADB binary not found on this machine. Install Android platform-tools or set ADB_PATH.');
@@ -282,7 +289,21 @@ final class Extension
                 $serial = $devices[0]['serial'];
 
                 $wantScreenshot = (bool) ($params['screenshot'] ?? true);
-                $obs = $observeScreen($serial);
+                if ($wantScreenshot) {
+                    $obs = $observeScreen($serial);
+                } else {
+                    // Ready without an image must not run the screen encoder at all.
+                    $adb->wakeUp($serial);
+                    $size = $adb->displaySize(Helper::MAIN_DISPLAY, $serial) ?? throw new \RuntimeException('Could not read Android screen dimensions.');
+                    $space = ScreenCapture::spaceFor($size['width'], $size['height']);
+                    $scales[$serial . ':' . Helper::MAIN_DISPLAY] = $space['pixel_to_point'];
+                    $viewports[$serial . ':' . Helper::MAIN_DISPLAY] = $space['viewport'];
+                    $focus = $adb->currentFocus($serial);
+                    $obs = ['app' => $focus['package'] ?? 'unknown', 'activity' => $focus['activity'] ?? 'unknown',
+                        'screen_width' => $size['width'], 'screen_height' => $size['height'],
+                        'viewport_width' => $space['viewport']['width'], 'viewport_height' => $space['viewport']['height'],
+                        'pixel_to_point' => $space['pixel_to_point']];
+                }
 
                 $contents = [];
                 $meta = [
@@ -294,6 +315,7 @@ final class Extension
                     'viewport' => ['width' => $obs['viewport_width'], 'height' => $obs['viewport_height']],
                     'screen_size' => ['width' => $obs['screen_width'], 'height' => $obs['screen_height']],
                     'pixel_to_point' => $obs['pixel_to_point'],
+                    'viewport_source' => $wantScreenshot ? 'screenshot' : 'screen_size',
                 ];
 
                 $contents[] = new TextContent(self::json($meta));
@@ -342,6 +364,7 @@ final class Extension
                     'screen_size' => ['width' => $obs['screen_width'], 'height' => $obs['screen_height']],
                     'pixel_to_point' => $obs['pixel_to_point'],
                     'image_path' => $obs['image']['path'],
+                    'capture_method' => $obs['capture_method'],
                 ];
 
                 $contents[] = new TextContent(self::json($meta));
@@ -379,14 +402,16 @@ final class Extension
                 ],
                 'required' => ['x', 'y'],
             ],
-            execute: static function (string $id, array $params) use ($adb, $observeScreen, $scaleOf, $screenOf): AgentToolResult {
+            execute: static function (string $id, array $params) use ($adb, $observeScreen, $scaleOf, $screenOf, &$viewports): AgentToolResult {
                 $x = (float) $params['x'];
                 $y = (float) $params['y'];
                 $serial = $params['serial'] ?? null;
                 $display = $screenOf($params, $serial);
                 $observe = (string) ($params['observe'] ?? 'none');
 
-                $tapped = InputManager::tap($adb, $x, $y, $scaleOf($display, $serial), $serial, humanJitter: false, display: $display);
+                $ratio = $scaleOf($display, $serial);
+                InputManager::assertPointInViewport($x, $y, $viewports[($serial ?? '') . ':' . ($display ?? Helper::MAIN_DISPLAY)]);
+                $tapped = InputManager::tap($adb, $x, $y, $ratio, $serial, display: $display);
 
                 $contents = [];
                 $res = [
@@ -440,7 +465,7 @@ final class Extension
                     'serial' => ['type' => 'string', 'description' => 'Optional specific device serial number.'],
                 ],
             ],
-            execute: static function (string $id, array $params) use ($adb, $observeScreen, $scaleOf, $screenOf): AgentToolResult {
+            execute: static function (string $id, array $params) use ($adb, $observeScreen, $scaleOf, $screenOf, &$viewports): AgentToolResult {
                 $serial = $params['serial'] ?? null;
                 $display = $screenOf($params, $serial);
                 $duration = (int) ($params['duration_ms'] ?? 300);
@@ -448,6 +473,10 @@ final class Extension
 
                 $info = [];
                 if (isset($params['from_x'], $params['from_y'], $params['to_x'], $params['to_y'])) {
+                    $ratio = $scaleOf($display, $serial);
+                    $viewport = $viewports[($serial ?? '') . ':' . ($display ?? Helper::MAIN_DISPLAY)];
+                    InputManager::assertPointInViewport((float) $params['from_x'], (float) $params['from_y'], $viewport);
+                    InputManager::assertPointInViewport((float) $params['to_x'], (float) $params['to_y'], $viewport);
                     $info = InputManager::swipe(
                         $adb,
                         (float) $params['from_x'],
@@ -455,12 +484,12 @@ final class Extension
                         (float) $params['to_x'],
                         (float) $params['to_y'],
                         $duration,
-                        $scaleOf($display, $serial),
+                        $ratio,
                         $serial,
                         $display
                     );
                 } elseif (!empty($params['direction'])) {
-                    $screen = $adb->screenSize($serial) ?? ['width' => 1080, 'height' => 2400];
+                    $screen = $adb->displaySize($display ?? Helper::MAIN_DISPLAY, $serial) ?? throw new \RuntimeException('Could not read the selected display dimensions.');
                     $info = InputManager::swipeDirection($adb, (string) $params['direction'], $screen, $duration, $serial, $display);
                 } else {
                     throw new \RuntimeException('Must provide either direction ("up", "down", "left", "right") or (from_x, from_y, to_x, to_y).');
@@ -569,7 +598,7 @@ final class Extension
                 ],
                 'required' => ['package'],
             ],
-            execute: static function (string $id, array $params) use ($adb, $screenOf): AgentToolResult {
+            execute: static function (string $id, array $params) use ($adb, $screenOf, &$scales, &$viewports): AgentToolResult {
                 $pkg = trim((string) $params['package']);
                 $serial = $params['serial'] ?? null;
                 $display = $screenOf($params, $serial);
@@ -584,7 +613,11 @@ final class Extension
                     : $adb->launchOnDisplay($pkg, $display, $serial);
 
                 // `am start` says "Error: …" and still exits 0 when the activity did not start.
-                $failed = $res['exit'] !== 0 || str_contains($res['stdout'] . $res['stderr'], 'Error');
+                $failed = $res['exit'] !== 0 || preg_match('/Error|No activities found|monkey aborted|SecurityException/i', $res['stdout'] . $res['stderr']) === 1;
+                if (!$failed) {
+                    $key = ($serial ?? '') . ':' . ($display ?? Helper::MAIN_DISPLAY);
+                    unset($scales[$key], $viewports[$key]); // The new app may rotate the display.
+                }
                 $reply = ['action_executed' => true, 'package' => $pkg, 'success' => !$failed];
                 if ($display !== null) {
                     // Its display id, for adb commands aimed at it (`am start --display N`).
@@ -640,7 +673,7 @@ final class Extension
                     'serial' => ['type' => 'string', 'description' => 'Optional specific device serial number.'],
                 ],
             ],
-            execute: static function (string $id, array $params) use ($adb, $observeScreen, $scaleOf, &$scales, $screenOf, $helper): AgentToolResult {
+            execute: static function (string $id, array $params) use ($adb, $observeScreen, &$scales, &$viewports, $screenOf, $helper): AgentToolResult {
                 $serial = $params['serial'] ?? null;
                 $display = $screenOf($params, $serial);
                 $maxNodes = max(1, min(200, (int) ($params['max_nodes'] ?? 60)));
@@ -651,22 +684,29 @@ final class Extension
                     $tree = $helper->tree($serial, $display ?? Helper::MAIN_DISPLAY);
                 } catch (\RuntimeException $error) {
                     $obs = $observeScreen($serial, $display);
+                    $facts = ['app' => $obs['app'], 'activity' => $obs['activity'], 'viewport' => ['width' => $obs['viewport_width'], 'height' => $obs['viewport_height']], 'screen_size' => ['width' => $obs['screen_width'], 'height' => $obs['screen_height']], 'pixel_to_point' => $obs['pixel_to_point'], 'capture_method' => $obs['capture_method'], 'tree_quality' => 'unchecked', 'tree_quality_reason' => 'tree_unavailable', 'error' => $error->getMessage(), 'nodes' => [], 'image_path' => $obs['image']['path']];
+                    if (VisionOcr::available()) {
+                        try {
+                            $facts['ocr_lines'] = TreeText::missingLines(VisionOcr::recognize($obs['image']['path'], $obs['viewport_width'], $obs['viewport_height']), []);
+                        } catch (\RuntimeException) {
+                            $facts['ocr'] = 'failed: use the screenshot';
+                        }
+                    }
                     return new AgentToolResult([
-                        new TextContent(self::json(['app' => $obs['app'], 'viewport' => ['width' => $obs['viewport_width'], 'height' => $obs['viewport_height']], 'tree_quality' => 'unchecked', 'tree_quality_reason' => 'tree_unavailable', 'error' => $error->getMessage(), 'nodes' => [], 'image_path' => $obs['image']['path']])),
+                        new TextContent(self::json($facts)),
                         new ImageContent(base64_encode($obs['image']['data']), $obs['image']['mimeType']),
                     ]);
                 }
                 $rawXml = $tree['xml'];
-                $check = TreeQuality::ofTree($rawXml, ['width' => $tree['width'], 'height' => $tree['height']]);
-                $focus = $display === null ? $adb->currentFocus($serial) : $adb->displayFocus($display, $serial);
-                $result = [
-                    'app' => $focus['package'] ?? 'unknown',
-                    'activity' => $focus['activity'] ?? 'unknown',
-                ];
-                $image = null;
                 $space = ScreenCapture::spaceFor($tree['width'], $tree['height']);
+                $evidence = [];
+                // One XML walk produces the compact result and the complete assessment evidence.
+                $nodes = TreeParser::parse($rawXml, $space['pixel_to_point'], $maxNodes, $available, $evidence, $space['viewport']);
+                $check = ScreenTreeQuality::ofNodes($evidence, $space['viewport']);
+                $result = [];
+                $image = null;
 
-                if ($check['quality'] !== TreeQuality::ADEQUATE) {
+                if ($check['quality'] !== ScreenTreeQuality::ADEQUATE) {
                     // The screenshot is taken before the nodes are scaled, so the tree, the OCR
                     // lines and the image all share its coordinates.
                     $obs = $observeScreen($serial, $display);
@@ -674,29 +714,41 @@ final class Extension
                     if ($tree['width'] !== $obs['screen_width'] || $tree['height'] !== $obs['screen_height']) {
                         throw new \RuntimeException('Screen geometry changed during observation; observe again before tapping.');
                     }
-                    $space = ['viewport' => ['width' => $obs['viewport_width'], 'height' => $obs['viewport_height']], 'pixel_to_point' => $obs['pixel_to_point']];
+                    $actual = ['viewport' => ['width' => $obs['viewport_width'], 'height' => $obs['viewport_height']], 'pixel_to_point' => $obs['pixel_to_point']];
+                    if ($actual !== $space) {
+                        $space = $actual;
+                        $nodes = TreeParser::parse($rawXml, $space['pixel_to_point'], $maxNodes, $available, $evidence, $space['viewport']);
+                    }
+                    $result['app'] = $obs['app'];
+                    $result['activity'] = $obs['activity'];
+                    $result['capture_method'] = $obs['capture_method'];
                     // A weak tree stays weak even if OCR finds no new text: icons remain visual.
                     $image = $obs['image'];
                     $result['image_path'] = $image['path'];
                     if (VisionOcr::available()) {
                         try {
                             $lines = VisionOcr::recognize($obs['image']['path'], $obs['viewport_width'], $obs['viewport_height']);
-                            $result['ocr_lines'] = TreeQuality::missingLines($lines, $rawXml, $space['pixel_to_point']);
+                            $result['ocr_lines'] = TreeText::missingLines($lines, $evidence);
                         } catch (\RuntimeException $error) {
                             $result['ocr'] = 'failed: screenshot attached instead';
                         }
                     } else {
                         $result['ocr'] = 'unavailable: Vision OCR runs on macOS only; screenshot attached instead';
                     }
+                } else {
+                    $focus = $display === null ? $adb->currentFocus($serial) : $adb->displayFocus($display, $serial);
+                    $result['app'] = $focus['package'] ?? 'unknown';
+                    $result['activity'] = $focus['activity'] ?? 'unknown';
                 }
 
                 // The helper says how big the screen is now (rotation included): the tree's rects go
                 // into the coordinates a screenshot of it has, and that screen's taps use the same ratio.
                 $scales[($serial ?? '') . ':' . ($display ?? Helper::MAIN_DISPLAY)] = $space['pixel_to_point'];
+                $viewports[($serial ?? '') . ':' . ($display ?? Helper::MAIN_DISPLAY)] = $space['viewport'];
+                $result['screen_size'] = ['width' => $tree['width'], 'height' => $tree['height']];
                 $result['viewport'] = $space['viewport'];
                 $result['pixel_to_point'] = $space['pixel_to_point'];
 
-                $nodes = TreeParser::parse($rawXml, $scaleOf($display, $serial), $maxNodes, $available);
                 $result['tree_quality'] = $check['quality'] ?? 'unchecked';
                 if ($check['reason'] !== null) {
                     $result['tree_quality_reason'] = $check['reason'];
@@ -718,12 +770,12 @@ final class Extension
         ));
 
         // -------------------------------------------------------------------------
-        // Tool 11: android_batch (Humanized Anti-Ban Sequence)
+        // Tool 11: android_batch (Known Sequence)
         // -------------------------------------------------------------------------
         $registerTool(new ToolDefinition(
             name: 'android_batch',
-            label: 'Android Anti-Ban Batch Steps',
-            description: 'Execute up to 15 sequential actions with anti-ban random coordinate jitter and humanized micro-delays (150-350ms).',
+            label: 'Android Batch Steps',
+            description: 'Execute up to 15 known actions, stopping at the first failed or unverified step.',
             parameters: [
                 'type' => 'object',
                 'properties' => [
@@ -759,7 +811,7 @@ final class Extension
                     'action_executed' => true,
                     'completed' => $batchRes['completed'],
                     'results' => $batchRes['results'],
-                ];
+                ] + array_intersect_key($batchRes, array_flip(['stopped_at', 'error', 'failed_step']));
 
                 if ($observe === 'screenshot' || $observe === 'both') {
                     $obs = $observeScreen($serial, $display);

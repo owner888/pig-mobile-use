@@ -17,11 +17,11 @@ final class DeviceManager
     {
     }
 
-    public function discover(): array
+    public function discover(?string $platform = null): array
     {
         $devices = [];
         $errors = [];
-        if ($this->adb->isAvailable()) {
+        if (($platform === null || $platform === 'android') && $this->adb->isAvailable()) {
             try {
                 foreach ($this->adb->devices() as $d) {
                     $devices[] = ['platform' => 'android', 'device' => $d['serial'], 'available' => $d['state'] === 'device'] + $d;
@@ -29,6 +29,9 @@ final class DeviceManager
             } catch (RuntimeException $error) {
                 $errors['android'] = $error->getMessage();
             }
+        }
+        if ($platform !== null && $platform !== 'ios') {
+            return ['devices' => $devices, 'errors' => $errors];
         }
         $ios = $this->iosDevices();
         return ['devices' => [...$devices, ...$ios['devices']], 'errors' => $errors + $ios['errors']];
@@ -60,7 +63,7 @@ final class DeviceManager
 
     public function choose(?string $platform, ?string $device): array
     {
-        return self::select($this->discover()['devices'], $platform, $device);
+        return self::select($this->discover($platform)['devices'], $platform, $device);
     }
 
     public static function select(array $devices, ?string $platform, ?string $device): array

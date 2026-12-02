@@ -39,6 +39,73 @@ final class MobileExtensionTest extends TestCase
         ($tap->execute)('test', ['x' => 10, 'y' => 10]);
     }
 
+    public function testTextObservationDoesNotSendImagesWhenOcrIsUsable(): void
+    {
+        $ocr = ['tree_quality' => 'unusable', 'ocr_lines' => [['text' => 'Next', 'rect' => [10, 20, 80, 30]]]];
+        self::assertFalse(Extension::includeObservationImage($ocr, 'tree', 'auto'));
+        self::assertFalse(Extension::includeObservationImage($ocr, 'ocr', 'auto'));
+        self::assertTrue(Extension::includeObservationImage($ocr, 'both', 'never'));
+        self::assertTrue(Extension::includeObservationImage($ocr, 'tree', 'always'));
+        self::assertTrue(Extension::includeObservationImage(['tree_quality' => 'unusable', 'ocr_lines' => []], 'tree', 'auto'));
+        self::assertFalse(Extension::includeObservationImage(['tree_quality' => 'unusable'], 'tree', 'never'));
+        self::assertFalse(Extension::includeObservationImage(['tree_quality' => 'partial', 'ocr_lines' => [], 'nodes' => [['text' => 'OK']]], 'tree', 'auto'));
+    }
+
+    public function testAndroidReadyWithoutScreenshotNeverRunsTheEncoder(): void
+    {
+        $dir = sys_get_temp_dir() . '/pig-mobile-ready-' . bin2hex(random_bytes(5));
+        mkdir($dir, 0700);
+        $script = $dir . '/adb';
+        $log = $dir . '/calls';
+        file_put_contents($script, <<<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$MOBILE_READY_TEST_LOG"
+if [ "$1" = "-s" ]; then shift 2; fi
+case "$*" in
+  'devices -l') printf 'List of devices attached\nFAKE device product:test model:Test transport_id:1\n';;
+  'shell dumpsys power'*) printf 'mWakefulness=Awake\n';;
+  'shell wm size') printf 'Physical size: 1080x2400\n';;
+  'shell dumpsys window displays') printf 'Display: mDisplayId=0\n  mCurrentFocus=Window{abcd u0 com.example.app/.Main}\n';;
+  'shell getprop ro.build.version.sdk') printf '35\n';;
+  *) exit 1;;
+esac
+SH);
+        chmod($script, 0700);
+        $previous = getenv('ADB_PATH');
+        putenv('ADB_PATH=' . $script);
+        putenv('MOBILE_READY_TEST_LOG=' . $log);
+        try {
+            $root = dirname(__DIR__, 2);
+            [$loaded, $errors] = ExtensionLoader::load($root, cliPaths: [$root . '/extensions/pig-mobile-use.php']);
+            self::assertSame([], $errors);
+            $ext = array_values(array_filter($loaded, static fn ($e) => $e->name === 'pig-mobile-use'))[0];
+            $tools = []; foreach ($ext->api->tools() as $tool) { $tools[$tool->name] = $tool; }
+            $result = ($tools['mobile_ready']->execute)('test', ['platform' => 'android', 'device' => 'FAKE', 'screenshot' => false]);
+            $facts = json_decode($result->content[0]->text, true, flags: JSON_THROW_ON_ERROR);
+            self::assertTrue($facts['ready']);
+            self::assertSame('screen_size', $facts['viewport_source']);
+            self::assertCount(1, $result->content);
+            self::assertDoesNotMatchRegularExpression('/screencap|screenrecord|ffmpeg/', (string) file_get_contents($log));
+        } finally {
+            $previous === false ? putenv('ADB_PATH') : putenv('ADB_PATH=' . $previous);
+            putenv('MOBILE_READY_TEST_LOG');
+            @unlink($log); unlink($script); rmdir($dir);
+        }
+    }
+
+    public function testCombinedObservationAlignsEncoderRoundingAndRejectsDifferentApps(): void
+    {
+        $tree = ['app' => 'com.example.app', 'screen_size' => ['width' => 1440, 'height' => 3200], 'viewport' => ['width' => 707, 'height' => 1568], 'nodes' => [['rect' => [600, 100, 107, 40], 'tap' => [653, 120]]]];
+        $shot = ['app' => 'com.example.app', 'screen_size' => $tree['screen_size'], 'viewport' => ['width' => 706, 'height' => 1568], 'pixel_to_point' => [2.0397, 2.0408]];
+        $aligned = Extension::alignTreeToScreenshot($tree, $shot);
+        self::assertSame($shot['viewport'], $aligned['viewport']);
+        self::assertSame($shot['pixel_to_point'], $aligned['pixel_to_point']);
+        self::assertLessThan(706, $aligned['nodes'][0]['tap'][0]);
+        $shot['app'] = 'com.example.other';
+        $this->expectExceptionMessage('Foreground app changed');
+        Extension::alignTreeToScreenshot($tree, $shot);
+    }
+
     public function testDeviceSelectionMustBeUnambiguous(): void
     {
         $devices = [

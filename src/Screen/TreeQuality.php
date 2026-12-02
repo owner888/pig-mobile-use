@@ -90,7 +90,9 @@ final class TreeQuality
             return ['quality' => self::PARTIAL, 'reason' => 'unrepresented_visual_region'];
         }
 
+        $cells = array_unique(array_column($labels, 'cell'));
         $unlabelled = 0;
+        $unlabelledCells = [];
         foreach ($controls as $index => $rect) {
             if (isset($labels[$index])) { continue; }
             $hasChildLabel = false;
@@ -100,15 +102,22 @@ final class TreeQuality
                     break;
                 }
             }
-            if (!$hasChildLabel) { $unlabelled++; }
+            if (!$hasChildLabel) {
+                $unlabelled++;
+                $center = [$rect[0] + $rect[2] / 2, $rect[1] + $rect[3] / 2];
+                $unlabelledCells[self::cell($center, $width, $height)] = true;
+            }
         }
-        if ($unlabelled > 0 && ($unlabelled >= count($controls) / 2 || $unlabelled >= self::GRID - 1)) {
+        // A dense native list often has a few adjacent icon-only controls. Those alone do
+        // not justify OCR on every observation. A label-poor screen or a separate area of
+        // unresolved controls does require visual evidence.
+        $unrepresented = array_diff(array_keys($unlabelledCells), $cells);
+        if ($unlabelled > 0 && ($unlabelled >= count($controls) / 2 || count($unrepresented) >= 2)) {
             return ['quality' => self::PARTIAL, 'reason' => 'unlabelled_targets'];
         }
 
         // Distribution matters more than the count: a toolbar with many labels at one edge
         // cannot describe an otherwise unknown screen. Short modal pages conservatively get an image.
-        $cells = array_unique(array_column($labels, 'cell'));
         $rows = array_unique(array_map(static fn (int $cell): int => intdiv($cell, self::GRID), $cells));
         if (count($labels) < 3 || count($cells) < 2 || count($rows) < 2) {
             return ['quality' => self::PARTIAL, 'reason' => 'limited_screen_evidence'];

@@ -373,7 +373,7 @@ final class AdbClient
             return null;
         }
 
-        $size = $this->screenSize($serial);
+        $size = $this->displaySize(0, $serial);
         if ($size === null || $size['width'] <= 0 || $size['height'] <= 0) {
             return null;
         }
@@ -402,119 +402,79 @@ final class AdbClient
         $adbArgs[] = '1';
         $adbArgs[] = '-';
 
-        $adbProc = null;
-        set_error_handler(static fn (): bool => true);
-        try {
-            $adbProc = proc_open($adbArgs, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $adbPipes);
-        } finally {
-            restore_error_handler();
-        }
-        if (!is_resource($adbProc)) {
-            return null;
-        }
-
-        stream_set_blocking($adbPipes[1], false);
-        fclose($adbPipes[0]);
-        fclose($adbPipes[2]);
-
-        $data = '';
-        $start = microtime(true);
-        $lastRead = microtime(true);
-
-        while ((microtime(true) - $start) < 1.2) {
-            $r = [$adbPipes[1]];
-            $w = null;
-            $e = null;
-
-            set_error_handler(static fn (): bool => true);
-            try {
-                $ready = stream_select($r, $w, $e, 0, 15000);
-            } finally {
-                restore_error_handler();
-            }
-
-            if ($ready !== false && $ready > 0) {
-                $chunk = fread($adbPipes[1], 16384);
-                if ($chunk !== false && $chunk !== '') {
-                    $data .= $chunk;
-                    $lastRead = microtime(true);
-                    if (strlen($data) >= 49152) {
-                        break;
-                    }
-                }
-            } elseif (strlen($data) >= 8192 && (microtime(true) - $lastRead) > 0.04) {
-                // Initial keyframe burst completed
-                break;
-            }
-
-            $status = proc_get_status($adbProc);
-            if (!$status['running'] && feof($adbPipes[1])) {
-                break;
-            }
-        }
-
-        proc_terminate($adbProc, 9);
-        fclose($adbPipes[1]);
-        proc_close($adbProc);
-
-        if (strlen($data) < 1024) {
-            return null;
-        }
-
         $paths = ScreenCapture::createArtifactPath();
         $jpgPath = $paths['jpg'];
-
-        $ffCmd = [
-            $ffmpeg,
-            '-nostdin',
-            '-y',
-            '-f', 'h264',
-            '-i', '-',
-            '-vframes', '1',
-            '-q:v', (string) ScreenCapture::JPEG_QUALITY,
-            $jpgPath,
-        ];
-
-        $ffProc = null;
-        set_error_handler(static fn (): bool => true);
+        $nullDevice = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
+        $adbProc = $ffProc = null;
+        $adbPipes = $ffPipes = [];
+        $exit = -1;
         try {
-            $ffProc = proc_open($ffCmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $ffPipes);
-        } finally {
-            restore_error_handler();
-        }
-        if (!is_resource($ffProc)) {
-            return null;
-        }
-
-        fwrite($ffPipes[0], $data);
-        fclose($ffPipes[0]);
-        fclose($ffPipes[1]);
-        fclose($ffPipes[2]);
-        proc_close($ffProc);
-
-        if (!file_exists($jpgPath) || filesize($jpgPath) < 1024) {
-            if (file_exists($jpgPath)) {
-                unlink($jpgPath);
+            $adbProc = @proc_open($adbArgs, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', $nullDevice, 'w']], $adbPipes);
+            if (!is_resource($adbProc)) { return null; }
+            fclose($adbPipes[0]);
+            // Feed the encoder output directly to ffmpeg. The decoder decides when a complete
+            // first frame exists, rather than cutting an arbitrary number of H.264 bytes.
+            // Small probing bounds reduce startup delay for a known H.264 input stream.
+            // FFmpeg JPEG qscale is 2–31 (4 preserves OCR text), not a percentage.
+            $ffCmd = [$ffmpeg, '-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-f', 'h264', '-probesize', '32768', '-analyzeduration', '0', '-i', 'pipe:0', '-frames:v', '1', '-q:v', '4', $jpgPath];
+            $ffProc = @proc_open($ffCmd, [0 => $adbPipes[1], 1 => ['file', $nullDevice, 'w'], 2 => ['pipe', 'w']], $ffPipes);
+            fclose($adbPipes[1]);
+            if (!is_resource($ffProc)) { return null; }
+            stream_set_blocking($ffPipes[2], false);
+            $deadline = microtime(true) + 2.5;
+            while (microtime(true) < $deadline) {
+                stream_get_contents($ffPipes[2]);
+                $status = proc_get_status($ffProc);
+                if (!$status['running']) {
+                    $exit = $status['exitcode'];
+                    break;
+                }
+                usleep(5000);
             }
+        } finally {
+            if (is_resource($ffProc)) {
+                if ($exit === -1) { proc_terminate($ffProc, 9); }
+                foreach ($ffPipes as $pipe) { if (is_resource($pipe)) { fclose($pipe); } }
+                proc_close($ffProc);
+            }
+            if (is_resource($adbProc)) {
+                // Once the first frame is decoded, no more recording is needed.
+                proc_terminate($adbProc, 9);
+                foreach ($adbPipes as $pipe) { if (is_resource($pipe)) { fclose($pipe); } }
+                proc_close($adbProc);
+            }
+        }
+        $dimensions = $exit === 0 && is_file($jpgPath) ? @getimagesize($jpgPath) : false;
+        if ($dimensions === false || ($dimensions[2] ?? null) !== IMAGETYPE_JPEG || !self::captureGeometryMatches($rawW, $rawH, (int) $dimensions[0], (int) $dimensions[1])) {
+            if (is_file($jpgPath)) { unlink($jpgPath); }
             return null;
         }
-
+        // Use decoded dimensions, never an assumed encoder size.
+        [$actualW, $actualH] = [(int) $dimensions[0], (int) $dimensions[1]];
         $jpgData = (string) file_get_contents($jpgPath);
+        if ($jpgData === '') { unlink($jpgPath); return null; }
 
         return [
             'path' => $jpgPath,
             'mimeType' => 'image/jpeg',
-            'width' => $targetW,
-            'height' => $targetH,
+            'width' => $actualW,
+            'height' => $actualH,
             'raw_width' => $rawW,
             'raw_height' => $rawH,
             'pixel_to_point' => [
-                round($rawW / (float) $targetW, 4),
-                round($rawH / (float) $targetH, 4),
+                round($rawW / (float) $actualW, 4),
+                round($rawH / (float) $actualH, 4),
             ],
             'data' => $jpgData,
             'method' => 'hardware_h264',
         ];
+    }
+
+    /** Allow the encoder's even-dimension rounding, but reject rotated/letterboxed output. */
+    public static function captureGeometryMatches(int $width, int $height, int $actualWidth, int $actualHeight): bool
+    {
+        if (min($width, $height, $actualWidth, $actualHeight) <= 0) { return false; }
+        return abs(($actualWidth / $actualHeight) / ($width / $height) - 1.0) <= 0.02;
     }
 
     /**
@@ -578,6 +538,29 @@ final class AdbClient
             return ['width' => (int) $m[1], 'height' => (int) $m[2]];
         }
 
+        return null;
+    }
+
+    /** Logical, rotated dimensions scoped to the chosen display. */
+    public function displaySize(int $display, ?string $serial = null): ?array
+    {
+        $res = $this->executeShell('dumpsys window displays', $serial, 20);
+        if ($res['exit'] === 0) {
+            $size = self::parseWindowDisplaySize($res['stdout'], $display);
+            if ($size !== null) { return $size; }
+        }
+        return $display === 0 ? $this->screenSize($serial) : null;
+    }
+
+    public static function parseWindowDisplaySize(string $dump, int $display): ?array
+    {
+        $sections = preg_split('/^[ \t]*Display:\s*mDisplayId=(\d+)\b/m', $dump, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [];
+        for ($i = 1; $i + 1 < count($sections); $i += 2) {
+            if ((int) $sections[$i] !== $display) { continue; }
+            if (preg_match('/\bcur=(\d+)x(\d+)\b/', $sections[$i + 1], $m) === 1 && (int) $m[1] > 0 && (int) $m[2] > 0) {
+                return ['width' => (int) $m[1], 'height' => (int) $m[2]];
+            }
+        }
         return null;
     }
 
