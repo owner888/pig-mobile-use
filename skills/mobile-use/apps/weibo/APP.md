@@ -1,5 +1,6 @@
 ---
 name: weibo
+type: social
 display: "微博"
 packages: ["com.sina.weibo"]
 aliases: ["Weibo"]

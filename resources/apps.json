@@ -534,6 +534,90 @@
       "storeName": "Google Chrome",
       "seller": "Google LLC",
       "storeUrl": "https://apps.apple.com/us/app/google-chrome/id535886823?uo=4"
+    },
+    {
+      "name": "Pokémon TCG Pocket",
+      "aliases": [
+        "Pokemon TCG Pocket",
+        "宝可梦卡牌口袋版",
+        "TCGP"
+      ],
+      "bundleId": "jp.pokemon.pokemontcgp",
+      "appStoreId": 6479970832,
+      "storefront": "us",
+      "storeName": "Pokémon TCG Pocket",
+      "seller": "The Pokemon Company",
+      "storeUrl": "https://apps.apple.com/us/app/pok%C3%A9mon-tcg-pocket/id6479970832?uo=4"
+    },
+    {
+      "name": "BOSS 直聘",
+      "aliases": ["BOSS直聘", "BOSS Zhipin"],
+      "bundleId": "com.hpbr.bosszhipin",
+      "appStoreId": 887314963,
+      "storefront": "cn",
+      "storeName": "BOSS直聘-招聘求职找工作招人",
+      "seller": "Beijing China Product Bo Farce Network Technology Co., Ltd.",
+      "storeUrl": "https://apps.apple.com/cn/app/boss%E7%9B%B4%E8%81%98-%E6%8B%9B%E8%81%98%E6%B1%82%E8%81%8C%E6%89%BE%E5%B7%A5%E4%BD%9C%E6%8B%9B%E4%BA%BA/id887314963?uo=4"
+    },
+    {
+      "name": "得到",
+      "aliases": ["Dedao", "得到 App"],
+      "bundleId": "com.luojilab.LuoJiFM-IOS",
+      "appStoreId": 1016323413,
+      "storefront": "cn",
+      "storeName": "得到-课程听书电子书",
+      "seller": "Beijing  logicreation Information & Technology Co., Ltd",
+      "storeUrl": "https://apps.apple.com/cn/app/%E5%BE%97%E5%88%B0-%E8%AF%BE%E7%A8%8B%E5%90%AC%E4%B9%A6%E7%94%B5%E5%AD%90%E4%B9%A6/id1016323413?uo=4"
+    },
+    {
+      "name": "即刻",
+      "aliases": ["Jike", "即刻 App"],
+      "bundleId": "com.ruguoapp.jike",
+      "appStoreId": 966129812,
+      "storefront": "cn",
+      "storeName": "即刻App",
+      "seller": "Shanghai Ruoyou Network Technology Co., Ltd.",
+      "storeUrl": "https://apps.apple.com/cn/app/%E5%8D%B3%E5%88%BBapp/id966129812?uo=4"
+    },
+    {
+      "name": "今日头条",
+      "aliases": ["Toutiao", "头条"],
+      "bundleId": "com.ss.iphone.article.News",
+      "appStoreId": 529092160,
+      "storefront": "cn",
+      "storeName": "今日头条",
+      "seller": "Beijing Douyin Information Service Co., Ltd.",
+      "storeUrl": "https://apps.apple.com/cn/app/%E4%BB%8A%E6%97%A5%E5%A4%B4%E6%9D%A1/id529092160?uo=4"
+    },
+    {
+      "name": "LinkedIn",
+      "aliases": ["领英"],
+      "bundleId": "com.linkedin.LinkedIn",
+      "appStoreId": 288429040,
+      "storefront": "us",
+      "storeName": "LinkedIn: Community & Network",
+      "seller": "LinkedIn Corporation",
+      "storeUrl": "https://apps.apple.com/us/app/linkedin-community-network/id288429040?uo=4"
+    },
+    {
+      "name": "Uber",
+      "aliases": ["优步"],
+      "bundleId": "com.ubercab.UberClient",
+      "appStoreId": 368677368,
+      "storefront": "us",
+      "storeName": "Uber - Rides, Eats, Hotels",
+      "seller": "Uber Technologies, Inc.",
+      "storeUrl": "https://apps.apple.com/us/app/uber-rides-eats-hotels/id368677368?uo=4"
+    },
+    {
+      "name": "Uber Eats",
+      "aliases": ["UberEats"],
+      "bundleId": "com.ubercab.UberEats",
+      "appStoreId": 1058959277,
+      "storefront": "us",
+      "storeName": "Uber Eats: Food & Groceries",
+      "seller": "Uber Technologies, Inc.",
+      "storeUrl": "https://apps.apple.com/us/app/uber-eats-food-groceries/id1058959277?uo=4"
     }
   ]
 }

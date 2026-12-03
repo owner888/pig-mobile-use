@@ -1,12 +1,16 @@
 ---
 name: baijiahao
+type: content
 display: "百家号"
 packages: ["com.baidu.baijia"]
 aliases: ["Baijiahao"]
+ios_bundle_ids: []
 description: "Creator account and content dashboard"
 ---
 
 # Baijiahao
+
+The current iOS listing with the corresponding identifier is named Baidu Live Companion; its equivalence to the Android creator dashboard is not verified. Do not match it as an iOS guide until the product is confirmed.
 
 This task guide does not assume a fixed menu or button layout. Observe the current device first; a navigation path not verified in the current version is not a known fact.
 

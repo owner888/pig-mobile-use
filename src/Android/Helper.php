@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PigMobileUse\Android;
 
 use PigMobileUse\Screen\ScreenCapture;
+use PigMobileUse\Screen\Resolution;
 
 use RuntimeException;
 
@@ -205,15 +206,16 @@ final class Helper
      *
      * @return array{path: string, mimeType: string, width: int, height: int, raw_width: int, raw_height: int, pixel_to_point: array{float, float}, data: string, method: string}
      */
-    public function screenshot(?string $serial, int $display): array
+    public function screenshot(?string $serial, int $display, string $resolution = Resolution::DETAIL): array
     {
         $key = $this->key($serial);
+        [$maxShort, $maxLong] = Resolution::bounds($resolution);
 
         try {
             $reply = $this->request($serial, 'screenshot', [
                 'id' => $display,
-                'max_short' => ScreenCapture::MAX_SHORT_SIDE,
-                'max_long' => ScreenCapture::MAX_LONG_SIDE,
+                'max_short' => $maxShort,
+                'max_long' => $maxLong,
                 'quality' => ScreenCapture::JPEG_QUALITY,
             ]);
         } catch (RuntimeException $e) {

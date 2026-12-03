@@ -1,8 +1,10 @@
 ---
 name: uber
+type: transport
 display: "Uber"
 packages: ["com.ubercab"]
 aliases: ["优步"]
+ios_bundle_ids: ["com.ubercab.UberClient"]
 description: "Ride estimates and trips"
 ---
 

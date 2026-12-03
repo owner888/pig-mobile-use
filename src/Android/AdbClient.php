@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PigMobileUse\Android;
 
 use PigMobileUse\Screen\ScreenCapture;
+use PigMobileUse\Screen\Resolution;
 
 use Pig\Tui\Process;
 use RuntimeException;
@@ -367,8 +368,9 @@ final class AdbClient
      *     method: string
      * }|null
      */
-    public function captureHardwareH264(?string $serial = null, ?Helper $helper = null): ?array
+    public function captureHardwareH264(?string $serial = null, ?Helper $helper = null, string $resolution = Resolution::DETAIL): ?array
     {
+        [$maxShort, $maxLong] = Resolution::bounds($resolution);
         $ffmpeg = $this->ffmpegBinary();
         if ($ffmpeg === null) {
             return null;
@@ -377,8 +379,8 @@ final class AdbClient
         $helper ??= $this->captureHelper ??= new Helper($this);
         try {
             $frame = $helper->request($serial, 'capture_h264', [
-                'max_short' => ScreenCapture::MAX_SHORT_SIDE,
-                'max_long' => ScreenCapture::MAX_LONG_SIDE,
+                'max_short' => $maxShort,
+                'max_long' => $maxLong,
             ], 4.0);
         } catch (RuntimeException) {
             return null;
@@ -390,7 +392,7 @@ final class AdbClient
         $h264 = base64_decode((string) ($frame['h264'] ?? ''), true);
         if ($h264 === false || $h264 === '' || strlen($h264) > 4 * 1024 * 1024
             || !self::captureGeometryMatches($rawW, $rawH, $targetW, $targetH)
-            || min($targetW, $targetH) > ScreenCapture::MAX_SHORT_SIDE || max($targetW, $targetH) > ScreenCapture::MAX_LONG_SIDE) {
+            || min($targetW, $targetH) > $maxShort || max($targetW, $targetH) > $maxLong) {
             return null;
         }
 
@@ -455,12 +457,12 @@ final class AdbClient
      *     method: string
      * }|null
      */
-    public function captureScreen(?string $serial = null, ?Helper $helper = null): ?array
+    public function captureScreen(?string $serial = null, ?Helper $helper = null, string $resolution = Resolution::DETAIL): ?array
     {
         $this->wakeUp($serial);
 
         // 1. Try hardware accelerated H.264 stream
-        $hw = $this->captureHardwareH264($serial, $helper);
+        $hw = $this->captureHardwareH264($serial, $helper, $resolution);
         if ($hw !== null) {
             return $hw;
         }
@@ -471,7 +473,7 @@ final class AdbClient
             return null;
         }
 
-        $processed = ScreenCapture::process($raw);
+        $processed = ScreenCapture::process($raw, $resolution);
         $processed['method'] = 'screencap_fallback';
 
         return $processed;

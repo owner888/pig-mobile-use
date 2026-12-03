@@ -1,8 +1,10 @@
 ---
 name: jike
+type: social
 display: "即刻"
 packages: ["com.ruguoapp.jike"]
 aliases: ["Jike","即刻 App"]
+ios_bundle_ids: ["com.ruguoapp.jike"]
 description: "Posts and topic communities"
 ---
 

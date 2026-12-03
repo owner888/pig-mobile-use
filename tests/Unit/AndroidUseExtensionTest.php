@@ -155,6 +155,20 @@ final class AndroidUseExtensionTest extends TestCase
         $this->assertSame(1.0, $small['scale']);
     }
 
+    public function testPngProcessingUsesTheRequestedResolutionAndActualCoordinates(): void
+    {
+        // A valid synthetic grayscale PNG, independent of GD and real device data.
+        $chunk = static fn (string $type, string $data): string => pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
+        $png = "\x89PNG\r\n\x1a\n" . $chunk('IHDR', pack('NNCCCCC', 720, 1600, 8, 0, 0, 0, 0))
+            . $chunk('IDAT', gzcompress(str_repeat("\0" . str_repeat("\x80", 720), 1600))) . $chunk('IEND', '');
+        ScreenCapture::useDirectory(fn(): string => $this->tempHome);
+        $shot = ScreenCapture::process($png, 'normal');
+        if ($shot['mimeType'] === 'image/png') { self::markTestSkipped('Neither native image resize nor GD is available'); }
+        self::assertSame([540, 1200], [$shot['width'], $shot['height']]);
+        self::assertSame([720, 1600], [$shot['raw_width'], $shot['raw_height']]);
+        self::assertSame([1.3333, 1.3333], $shot['pixel_to_point']);
+    }
+
     public function testInputManagerKeycodes(): void
     {
         $this->assertSame(3, InputManager::BUTTON_KEYCODES['home']);
@@ -281,7 +295,7 @@ for ($i = 0; $i < 2; $i++) {
     $peer = stream_socket_accept($server, 5);
     if ($peer === false) { exit(1); }
     $request = json_decode(fgets($peer), true);
-    echo $request['cmd'], "\n"; flush();
+    echo $request['cmd'], ' ', $request['max_short'], 'x', $request['max_long'], "\n"; flush();
     fwrite($peer, json_encode(['ok' => true, 'raw_width' => 64, 'raw_height' => 128, 'width' => $i === 0 ? 64 : 128, 'height' => 128, 'h264' => base64_encode(file_get_contents($argv[1]))]) . "\n");
     fclose($peer);
 }
@@ -295,15 +309,15 @@ PHP;
             $helper = new Helper($adb);
             (new \ReflectionProperty(Helper::class, 'sessions'))->setValue($helper, ['FAKE' => ['port' => $port, 'token' => 'test']]);
             ScreenCapture::useDirectory(fn(): string => $this->tempHome);
-            $shot = $adb->captureHardwareH264('FAKE', $helper);
+            $shot = $adb->captureHardwareH264('FAKE', $helper, 'normal');
             self::assertNotNull($shot);
             self::assertSame('hardware_h264', $shot['method']);
             self::assertSame([64, 128], [$shot['width'], $shot['height']]);
             self::assertSame('image/jpeg', $shot['mimeType']);
             self::assertSame([1.0, 1.0], $shot['pixel_to_point']);
             self::assertSame([$file], glob($this->tempHome . '/*.h264'), 'temporary encoded image must be removed');
-            self::assertNull($adb->captureHardwareH264('FAKE', $helper), 'reject inconsistent helper geometry');
-            self::assertSame("capture_h264\ncapture_h264\n", stream_get_contents($pipes[1]));
+            self::assertNull($adb->captureHardwareH264('FAKE', $helper, 'fast'), 'reject inconsistent helper geometry');
+            self::assertSame("capture_h264 540x1200\ncapture_h264 480x1080\n", stream_get_contents($pipes[1]));
         } finally {
             proc_terminate($process);
             fclose($pipes[1]); fclose($pipes[2]); proc_close($process);

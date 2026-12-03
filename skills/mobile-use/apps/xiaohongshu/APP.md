@@ -1,5 +1,6 @@
 ---
 name: xiaohongshu
+type: social
 display: "小红书"
 packages: ["com.xingin.xhs"]
 aliases: ["Xiaohongshu","REDnote"]

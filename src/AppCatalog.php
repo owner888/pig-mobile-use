@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PigMobileUse;
 
 use Pig\CodingAgent\Utils\Yaml;
+use PigMobileUse\Screen\Resolution;
 use RuntimeException;
 
 final class AppCatalog
@@ -25,20 +26,37 @@ final class AppCatalog
         return self::$guides = $guides;
     }
 
+    private static function findGuide(string $platform, ?string $identifier): ?array
+    {
+        if ($identifier === null || $identifier === '') { return null; }
+        $key = $platform === 'ios' ? 'ios_bundle_ids' : 'packages';
+        foreach (self::guides() as $guide) {
+            if (in_array($identifier, $guide['front'][$key] ?? [], true)) { return $guide; }
+        }
+        return null;
+    }
+
+    /** Only verified app identifiers select an automatic screenshot resolution. */
+    public static function resolutionFor(string $platform, ?string $identifier, string $requested = Resolution::AUTO): string
+    {
+        $guide = self::findGuide($platform, $identifier);
+        return Resolution::resolve($requested, $guide['front']['type'] ?? null);
+    }
+
     /** App-specific guidance for the actual observed identifier, not an inferred name. */
     public static function guideFor(string $platform, string $identifier): ?array
     {
-        $key = $platform === 'ios' ? 'ios_bundle_ids' : 'packages';
-        foreach (self::guides() as $guide) {
-            if (!in_array($identifier, $guide['front'][$key] ?? [], true)) { continue; }
-            $result = ['path' => $guide['file'], 'instruction' => 'Read the app guide before doing an app-specific task.'];
+        $guide = self::findGuide($platform, $identifier);
+        if ($guide !== null) {
+            $type = $guide['front']['type'] ?? null;
+            $result = ['path' => $guide['file'], 'type' => $type, 'screenshot_resolution' => Resolution::resolve(Resolution::AUTO, $type), 'instruction' => 'Read the app guide before doing an app-specific task.'];
             $battle = dirname($guide['file']) . '/battle.md';
             if (is_file($battle)) {
                 $result['battle'] = $battle;
-                $result['profile'] = GameDecision::profile();
+                $result['profile'] = $platform === 'android' ? GameDecision::profile() : 'classic';
                 $result['instruction'] = $result['profile'] === 'classic'
                     ? 'Classic mode: read the battle guide; use direct vision plus OCR and main-model card decisions. Do not use a classifier.'
-                    : 'Enhanced mode: read the battle guide and use mobile_game phase/wait/choose; do not poll OCR in long loops.';
+                    : 'Enhanced mode: read the battle guide, use mobile_game phase/wait/choose with expected visible outcomes, and never blindly repeat a failed card action.';
             }
             return $result;
         }

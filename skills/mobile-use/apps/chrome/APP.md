@@ -1,5 +1,6 @@
 ---
 name: chrome
+type: browser
 display: "Chrome"
 packages: ["com.android.chrome"]
 aliases: ["Google Chrome","谷歌浏览器"]

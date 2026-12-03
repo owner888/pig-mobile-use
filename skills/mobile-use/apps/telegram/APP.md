@@ -1,5 +1,6 @@
 ---
 name: telegram
+type: messaging
 display: "Telegram"
 packages: ["org.telegram.messenger"]
 aliases: ["Telegram Messenger","电报"]

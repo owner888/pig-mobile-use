@@ -1,8 +1,10 @@
 ---
 name: boss-zhipin
+type: recruitment
 display: "BOSS 直聘"
 packages: ["com.hpbr.bosszhipin"]
 aliases: ["BOSS直聘","BOSS"]
+ios_bundle_ids: ["com.hpbr.bosszhipin"]
 description: "Job search and recruiting"
 ---
 

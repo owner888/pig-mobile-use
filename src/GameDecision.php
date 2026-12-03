@@ -36,11 +36,18 @@ final class GameDecision
     public const array WAITING_PHASES = ['matchmaking', 'intro', 'animation', 'opponent_turn'];
     public const array DEFAULT_WAIT_TARGETS = ['setup', 'own_turn', 'choose_target', 'result'];
     public const float MIN_CONFIDENCE = 0.7;
+    public const array OUTCOMES = [
+        'applied' => 'The expected visible game-state change occurred, not merely a touch event.',
+        'unchanged' => 'The relevant hand, card placement, Energy or board remains unchanged; action did not visibly take effect.',
+        'invalid' => 'The game visibly rejected the move or target, or displays an invalid-selection message.',
+        'transition' => 'An animation or effect is still in progress; the expected result cannot yet be confirmed.',
+        'inspect' => 'The result is ambiguous or cannot be verified from these images.',
+    ];
 
-    /** Classic direct vision is the baseline; classified gameplay is an explicit opt-in. */
+    /** Verified fast decisions are the default; classic is available for comparison. */
     public static function profile(): string
     {
-        return getenv('MOBILE_GAME_PROFILE') === 'enhanced' ? 'enhanced' : 'classic';
+        return getenv('MOBILE_GAME_PROFILE') === 'classic' ? 'classic' : 'enhanced';
     }
 
     /** Explicit UI text can settle an otherwise uncertain phase, but never approves a move. */
@@ -50,12 +57,15 @@ final class GameDecision
             'matchmaking' => ['正在尋找對戰對手', '正在寻找对战对手', 'searching for an opponent', 'searching for opponent'],
             'opponent_turn' => ['正在等待對手準備完畢', '正在等待对手准备完毕', '等待對手', '等待对手', 'waiting for your opponent', 'waiting for opponent'],
             'setup' => ['請將基礎寶可夢放置於戰鬥場', '请将基础宝可梦放置于战斗场', 'place a basic pokémon in the active spot'],
+            'choose_target' => ['無法選擇寶可夢以外的卡牌', '无法选择宝可梦以外的卡牌', '請選擇寶可夢', '请选择宝可梦', 'choose a pokémon', 'select a pokémon'],
         ];
         foreach ($labels as $phase => $phrases) {
             foreach ($lines as $line) {
                 $text = (string) ($line['text'] ?? '');
                 foreach ($phrases as $phrase) {
-                    if (str_contains(mb_strtolower($text), mb_strtolower($phrase))) { return ['phase' => $phase, 'text' => $text]; }
+                    if (str_contains(mb_strtolower($text), mb_strtolower($phrase))) {
+                        return ['phase' => $phase, 'text' => $text] + ($phase === 'choose_target' ? ['target_type' => 'pokemon'] : []);
+                    }
                 }
             }
         }
@@ -92,20 +102,42 @@ final class GameDecision
     }
 
     /** @param list<ImageContent> $images */
-    public static function choose(ModelRegistry $registry, ClassifierModel $model, array $images, array $state, array $candidates, ?AbortSignal $signal = null): ClassifierResult
+    public static function choose(ModelRegistry $registry, ClassifierModel $model, array $images, array $state, array $candidates, ?AbortSignal $signal = null, ?array $knownPhase = null): ClassifierResult
     {
         $criteria = ['inspect' => 'Insufficient evidence, changed board, or no confirmed legal candidate.'];
         foreach ($candidates as $id => $candidate) {
             $criteria[$id] = $candidate['meaning'];
         }
+        $questions = ['decision' => new ClassifierChoiceQuestion('Choose the best currently visible legal action. Prefer a confirmed winning attack, otherwise compare available resources and risk. If the image conflicts with the supplied board or no candidate is legal, choose inspect.', $criteria)];
+        // A fresh, explicit actionable UI label removes the redundant second question. The
+        // image still has to support the actual legal candidate; it is not a coordinate guess.
+        if (!in_array($knownPhase['phase'] ?? null, self::ACTIONABLE_PHASES, true)) {
+            $questions['phase'] = new ClassifierChoiceQuestion('Check whether the player can act on the actual visible screen. Choose inspect if uncertain.', self::PHASES);
+        }
         return $registry->classify($model, new ClassifierContext(
-            ['game' => 'Pokémon TCG Pocket', 'observed_board' => $state],
-            [
-                'phase' => new ClassifierChoiceQuestion('Check whether the player can act on the actual visible screen. Choose inspect if uncertain.', self::PHASES),
-                'decision' => new ClassifierChoiceQuestion('Choose the best currently visible legal action. Prefer a confirmed winning attack, otherwise compare available resources and risk. If the image conflicts with the supplied board or no candidate is legal, choose inspect.', $criteria),
-            ],
+            ['game' => 'Pokémon TCG Pocket', 'observed_board' => $state, 'current_phase_evidence' => $knownPhase],
+            $questions,
             $images,
+        ), new ClassifierOptions(signal: $signal, timeoutMs: 4000, maxRetries: 0));
+    }
+
+    /** Verify the actual visible outcome of one known move; a successful ADB event is not proof. */
+    public static function verify(ModelRegistry $registry, ClassifierModel $model, ImageContent $before, ImageContent $after, string $meaning, string $expected, ?AbortSignal $signal = null): ClassifierResult
+    {
+        return $registry->classify($model, new ClassifierContext(
+            ['game' => 'Pokémon TCG Pocket', 'action' => $meaning, 'expected_visible_outcome' => $expected,
+                'image_order' => ['before', 'after']],
+            ['outcome' => new ClassifierChoiceQuestion('Compare the first (before) and second (after) images. Judge whether the specific expected game-state change occurred. Ignore countdown changes alone. If the hand/card placement/energy is unchanged, choose unchanged; do not assume success from an input attempt.', self::OUTCOMES)],
+            [$before, $after],
         ), new ClassifierOptions(signal: $signal, timeoutMs: 3000, maxRetries: 0));
+    }
+
+    /** Read-only hints may be useful at lower confidence, but cannot authorize execution. */
+    public static function phaseHint(?ClassifierResult $result): ?ClassifierChoiceAnswer
+    {
+        $answer = $result?->answers['decision'] ?? null;
+        if ($result?->stopReason !== StopReason::Stop || !$answer instanceof ClassifierChoiceAnswer || $answer->confidence < 0.55) { return null; }
+        return in_array($answer->choice, [...self::ACTIONABLE_PHASES, 'result', 'menu'], true) ? $answer : null;
     }
 
     /** Only a successful, confident, known choice is usable. */
@@ -149,7 +181,9 @@ final class GameDecision
                 }
                 $steps[] = ['op' => $step['op'], 'args' => $args];
             }
-            $out[$candidate['id']] = ['meaning' => $candidate['meaning'], 'steps' => $steps];
+            $expected = $candidate['expected'] ?? null;
+            if ($expected !== null && (!is_string($expected) || trim($expected) === '')) { throw new RuntimeException('Candidate expected outcome must be visible text describing the state change.'); }
+            $out[$candidate['id']] = ['meaning' => $candidate['meaning'], 'steps' => $steps, 'expected' => $expected];
         }
         return $out;
     }

@@ -1,5 +1,6 @@
 ---
 name: bilibili
+type: video
 display: "哔哩哔哩"
 packages: ["tv.danmaku.bili"]
 aliases: ["B站","Bilibili"]

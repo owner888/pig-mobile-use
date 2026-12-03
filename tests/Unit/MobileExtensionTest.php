@@ -22,7 +22,7 @@ final class MobileExtensionTest extends TestCase
         self::assertSame([], $errors);
         $extension = array_values(array_filter($loaded, static fn ($e) => $e->name === 'pig-mobile-use'))[0];
         $active = array_values(array_filter($extension->api->tools(), static fn ($t) => $t->defaultActive));
-        self::assertCount(13, $active);
+        self::assertCount(14, $active);
         foreach ($active as $tool) {
             self::assertStringStartsWith('mobile_', $tool->name);
             if ($tool->name === 'mobile_tap') {
@@ -39,7 +39,7 @@ final class MobileExtensionTest extends TestCase
         ($tap->execute)('test', ['x' => 10, 'y' => 10]);
     }
 
-    public function testEnhancedGameToolRequiresExplicitOptIn(): void
+    public function testClassicComparisonDisablesTheDefaultEnhancedTool(): void
     {
         $old = getenv('MOBILE_GAME_PROFILE');
         $root = dirname(__DIR__, 2);
@@ -84,7 +84,7 @@ case "$*" in
   'devices -l') printf 'List of devices attached\nFAKE device product:test model:Test transport_id:1\n';;
   'shell dumpsys power'*) printf 'mWakefulness=Awake\n';;
   'shell wm size') printf 'Physical size: 1080x2400\n';;
-  'shell dumpsys window displays') printf 'Display: mDisplayId=0\n  mCurrentFocus=Window{abcd u0 com.example.app/.Main}\n';;
+  'shell dumpsys window displays') printf 'Display: mDisplayId=0\n  mCurrentFocus=Window{abcd u0 jp.pokemon.pokemontcgp/.Main}\n';;
   'shell getprop ro.build.version.sdk') printf '35\n';;
   *) exit 1;;
 esac
@@ -103,7 +103,14 @@ SH);
             $facts = json_decode($result->content[0]->text, true, flags: JSON_THROW_ON_ERROR);
             self::assertTrue($facts['ready']);
             self::assertSame('screen_size', $facts['viewport_source']);
+            self::assertSame('normal', $facts['resolution']);
+            self::assertSame(['width' => 540, 'height' => 1200], $facts['viewport']);
             self::assertCount(1, $result->content);
+            $result = ($tools['mobile_ready']->execute)('test', ['platform' => 'android', 'device' => 'FAKE', 'screenshot' => false, 'resolution' => 'detail']);
+            $facts = json_decode($result->content[0]->text, true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame('detail', $facts['resolution']);
+            self::assertSame(['width' => 706, 'height' => 1568], $facts['viewport']);
+            self::assertSame(['auto', 'fast', 'normal', 'detail'], $tools['mobile_observe']->parameters['properties']['resolution']['enum']);
             self::assertDoesNotMatchRegularExpression('/screencap|screenrecord|ffmpeg/', (string) file_get_contents($log));
         } finally {
             $previous === false ? putenv('ADB_PATH') : putenv('ADB_PATH=' . $previous);
@@ -123,6 +130,20 @@ SH);
         $shot['app'] = 'com.example.other';
         $this->expectExceptionMessage('Foreground app changed');
         Extension::alignTreeToScreenshot($tree, $shot);
+    }
+
+    public function testCombinedObservationRescalesAcrossProfilesOnIos(): void
+    {
+        $tree = ['app' => 'jp.pokemon.pokemontcgp', 'screen_points' => ['width' => 390.0, 'height' => 844.0],
+            'resolution' => 'detail', 'viewport' => ['width' => 724, 'height' => 1568], 'nodes' => [['rect' => [100, 200, 80, 40], 'tap' => [140, 220]]]];
+        $shot = ['app' => $tree['app'], 'screen_points' => $tree['screen_points'], 'resolution' => 'normal',
+            'viewport' => ['width' => 540, 'height' => 1169], 'pixel_to_point' => [0.7222, 0.7220]];
+        $aligned = Extension::alignTreeToScreenshot($tree, $shot);
+        self::assertSame('normal', $aligned['resolution']);
+        self::assertSame($shot['viewport'], $aligned['viewport']);
+        self::assertSame($shot['pixel_to_point'], $aligned['pixel_to_point']);
+        self::assertEqualsWithDelta(140 * 540 / 724, $aligned['nodes'][0]['tap'][0], 1.0);
+        self::assertEqualsWithDelta(220 * 1169 / 1568, $aligned['nodes'][0]['tap'][1], 1.0);
     }
 
     public function testDeviceSelectionMustBeUnambiguous(): void

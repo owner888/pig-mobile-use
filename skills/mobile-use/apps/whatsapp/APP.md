@@ -1,5 +1,6 @@
 ---
 name: whatsapp
+type: messaging
 display: "WhatsApp"
 packages: ["com.whatsapp"]
 aliases: ["WhatsApp Messenger"]

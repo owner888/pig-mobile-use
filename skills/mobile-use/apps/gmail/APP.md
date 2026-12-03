@@ -1,5 +1,6 @@
 ---
 name: gmail
+type: email
 display: "Gmail"
 packages: ["com.google.android.gm"]
 aliases: ["Google Mail"]

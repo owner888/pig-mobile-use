@@ -1,8 +1,10 @@
 ---
 name: toutiao
+type: news
 display: "今日头条"
 packages: ["com.ss.android.article.news"]
 aliases: ["头条","Toutiao"]
+ios_bundle_ids: ["com.ss.iphone.article.News"]
 description: "News and information reading"
 ---
 

@@ -1,5 +1,6 @@
 ---
 name: kuaishou
+type: video
 display: "快手"
 packages: ["com.smile.gifmaker"]
 aliases: ["Kuaishou"]

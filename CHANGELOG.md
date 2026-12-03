@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.4 (2026-12-03)
+
+- Add aspect-ratio-preserving screenshot resolution profiles (`auto`, `fast`, `normal`, `detail`) for Android hardware capture, background screens and iOS; known games default to 540×1200 caps, with per-observation overrides and aligned coordinates.
+- Classify all 24 app guides by type and expand the verified iOS app catalog to 51 entries, including Pokémon TCG Pocket.
+- Restore enhanced Pokémon decisions by default; verify executed card actions against their expected visible outcome using before/after frames. Do not repeat unchanged or rejected gestures blindly.
+- Include explicit target restriction text and lower-confidence read-only phase hints without weakening the execution confidence gate.
+
 ## 1.0.3 (2026-12-03)
 
 - Add native Pokémon `mobile_game` phase/wait/choose decisions using configured vision classifiers, eliminating repeated OCR label polling and executing only confident observed legal candidates in actionable phases.

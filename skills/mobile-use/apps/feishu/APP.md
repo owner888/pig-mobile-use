@@ -1,5 +1,6 @@
 ---
 name: feishu
+type: productivity
 display: "飞书"
 packages: ["com.ss.android.lark"]
 aliases: ["Feishu"]

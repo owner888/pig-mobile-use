@@ -1,18 +1,18 @@
 # Pokémon TCG Pocket battle execution and decisions
 
-## Classic profile (default; direct Android-style play)
+## Classic profile (optional comparison only)
 
-Use the main model to interpret the actual battle image and decide which cards to play. Do not invoke a classifier or `mobile_game` in this profile. Observe a new board with `mobile_tree(image="always")` (the original-style tree/OCR/image observation) or `mobile_observe(mode="ocr", image="always")` to skip the unused native tree. For ordinary text-only confirmations use OCR without an image. Once several legal steps are known, execute them with `mobile_batch` and observe the result once.
+With `MOBILE_GAME_PROFILE=classic`, use the main model to interpret the actual battle image and decide which cards to play. Do not invoke a classifier or `mobile_game` in this profile. Observe a new board with `mobile_tree(image="always")` (the original-style tree/OCR/image observation) or `mobile_observe(mode="ocr", image="always")` to skip the unused native tree. For ordinary text-only confirmations use OCR without an image. Once several legal steps are known, execute them with `mobile_batch` and observe the result once.
 
 When the screen visibly shows matchmaking, an opponent turn or an unfinished animation, wait for that actual transition and inspect again. Do not poll for a literal end-turn label or wait through an actionable setup prompt. Compare games using the same main-model provider, deck and solo opponent in a fresh session.
 
-## Enhanced profile (explicit opt-in only)
+## Enhanced profile (default; verified actions)
 
-When the process starts with `MOBILE_GAME_PROFILE=enhanced`, `mobile_game` becomes available. It calls a configured vision classifier directly (prefers `typesafe/jev-latest` when available) and reads OCR on the final frame. Use it only in enhanced mode.
+The normal profile exposes `mobile_game`. It calls a configured vision classifier directly (prefers `typesafe/jev-latest` when available), reads OCR on the final frame, and verifies the visible outcome of executed card actions.
 
 - `mobile_game(mode="phase")`: identify matchmaking, intro, opening setup, own turn, target selection, opponent turn or result. Actionable phases include the actual board image and OCR by default.
 - `mobile_game(mode="wait", wait_for=["setup","own_turn","choose_target","result"], timeout_seconds=20)`: wait for an actionable phase or result. It polls only while the classifier confirms matchmaking, intro or opponent waiting. It returns immediately when the player can act, the menu appears, or the state is ambiguous.
-- `mobile_game(mode="choose", state=..., candidates=..., execute=true)`: choose a current observed legal action using the image and board facts, then execute its already established steps in one call. Use `execute=false` when the user merely wants advice.
+- `mobile_game(mode="choose", state=..., candidates=..., execute=true)`: choose a current observed legal action using the image and board facts, then execute its already established steps and verify the expected visible outcome in one call. Use `execute=false` when the user merely wants advice.
 
 **Do not write a codemode loop that performs 10–45 OCR observations waiting for `結束回合` or another literal label.** Opening setup does not have an end-turn button at all; the hand, empty board slots and setup timer indicate that Basic Pokémon must be placed. In classic mode inspect the actual visual state; in enhanced mode use the native phase/wait tool. Card positions, artwork and ambiguous facts require real visual evidence.
 
@@ -55,9 +55,9 @@ Use the current game's displayed rules and card text as the authority. Official 
 
 ## Choose and execute in one tool call (enhanced only)
 
-Prepare candidate IDs from the latest observed board. Each has `id`, `meaning` and `steps` (up to 15 observed taps, explicit-endpoint swipes or short waits). `state` records confirmed current board facts and relevant known effects. For example, candidates may describe attaching the available Energy to a visible card, using a known Trainer effect, attacking with the ready move, or ending the turn. Supply their actual steps; do not invent coordinates in the candidate list.
+Prepare candidate IDs from the latest observed board. Each has `id`, `meaning`, `expected` (the visible game-state change required when executing), and `steps` (up to 15 observed taps, explicit-endpoint swipes or short waits). `state` records confirmed current board facts and relevant known effects. For example, candidates may describe attaching the available Energy to a visible card, using a known Trainer effect, attacking with the ready move, or ending the turn. Supply their actual steps; do not invent coordinates in the candidate list.
 
-Call `mobile_game` with `mode: "choose"`, the current `state`, these `candidates`, and `execute: true`. The classifier sees the fresh image and selects a candidate ID, not coordinates. If it reports `needs_inspection`, investigate the current board instead of executing a guessed move. The tool verifies confidence and runs the chosen steps as a bounded batch, returning the next OCR observation. Use the outcome directly; do not immediately request an identical observation.
+Call `mobile_game` with `mode: "choose"`, the current `state`, these `candidates`, and `execute: true`. The classifier sees the fresh image and selects a candidate ID, not coordinates. If it reports `needs_inspection`, investigate the current board instead of executing a guessed move. The tool verifies confidence, runs the chosen steps as a bounded batch and compares the actual before/after images against `expected`. Use `game_outcome` rather than ADB success: `applied` confirms a visible change; `unchanged` or `invalid` means reconsider the target and card, never repeat the same drag blindly; `transition` means wait for the stable board; `inspect` means the outcome is unknown. Use the returned observation directly, without immediately requesting an identical screenshot.
 
 If no configured image classifier is available, use the main model for genuinely unclear choices. Do not fall back to repeated long OCR loops. For an ordinary known text confirmation, exact matching in codemode remains useful; it must be bounded and use the observed `tap` coordinate.
 

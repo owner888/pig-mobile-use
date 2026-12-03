@@ -1,7 +1,9 @@
 ---
 name: pokemon-tcgp
+type: game
 display: 宝可梦卡牌口袋版
 packages: ["jp.pokemon.pokemontcgp"]
+ios_bundle_ids: ["jp.pokemon.pokemontcgp"]
 aliases: ["Pokémon TCG Pocket", "Pokemon TCG Pocket", "Pokemon Pocket", "Pokémon Pocket", "Pokemen Pocket", "PTCGP", "宝可梦卡牌", "寶可夢集換式卡牌遊戲Pocket", "TCGP"]
 sites: []
 open: Pokémon TCG Pocket
@@ -14,9 +16,11 @@ This Unity game uses a custom-drawn portrait screen. The UI language follows the
 
 ## Observation and execution
 
+Automatic screenshot resolution is `normal` (540×1200 caps, preserving the actual display aspect ratio). For small card text or uncertain identity, open the detail view and observe with `resolution: "detail"`; rebuild targets from that observation's viewport. Android enhanced game choices reuse the preceding decision's resolution; on iOS use direct visual/OCR decisions.
+
 The native tree usually does not represent game content. For text-driven menus, rewards, packs and results, prefer `mobile_observe(mode="ocr", image="never")` and use the OCR line's returned `tap` without sending an image to the main model.
 
-**For battle tasks, read `battle.md` first.** The battle board requires the image as well as OCR: use `mobile_observe(mode="ocr", image="always")` or `mobile_tree(image="always")` for a new board or opening setup. Do not default to text-only for card placement, Energy icons or unknown attacks. In the default classic profile, the main model decides moves directly from the actual board image and OCR; do not invoke classifiers. Observe the end of a known transition and then act on the visible state. The optional enhanced profile exposes `mobile_game` for phase/wait/choice decisions. Reassess when cards are drawn or the board changes. Never guess an icon's coordinates or fetch duplicate raw screenshots with adb.
+**For battle tasks, read `battle.md` first.** The battle board requires the image as well as OCR: use `mobile_observe(mode="ocr", image="always")` or `mobile_tree(image="always")` for a new board or opening setup. Do not default to text-only for card placement, Energy icons or unknown attacks. In the default enhanced profile, use `mobile_game` for phase/wait/choice decisions and provide an expected visible outcome for executed candidates. The tool checks whether the card actually moved or the effect occurred. The main model still interprets new boards and chooses legal candidates; classic direct vision is an explicit comparison mode. Reassess when cards are drawn or the board changes. Never guess an icon's coordinates or fetch duplicate raw screenshots with adb.
 
 Wait only when the observed animation is still in progress. Do not add a fixed delay after every tap. A previously observed cold launch took about ten seconds to reach the title screen.
 
@@ -45,7 +49,8 @@ Wait only when the observed animation is still in progress. Do not add a fixed d
 
 ## Common pitfalls
 
-- A tap during an unfinished animation may be ignored or land on the next screen. Check the actual state before retrying.
+- A tap or drag during an unfinished animation may be ignored. A returned ADB success is not proof of card placement. Check the actual hand and board after a move; never repeat the same failed drag without reassessing the card and destination.
+- Hand cards overlap and Bench placement may be arranged by the game. On an observed board, repeated drops near an empty left Bench slot failed, while a subsequent drop near the middle Bench region placed the card successfully. Inspect the actual playable card and highlighted/accepted target rather than assuming every empty outline accepts the drop.
 - Notices, event dialogs and network errors can cover the home page; handle the visible dialog before tapping covered controls. Use `重試` only for an observed retry prompt.
 - Drag cards or Energy between their actual observed centers with `mobile_swipe`; a duration of 300–500 ms was previously successful.
 

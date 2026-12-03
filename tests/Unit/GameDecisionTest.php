@@ -30,13 +30,17 @@ final class GameDecisionTest extends TestCase
         self::assertSame('result', GameDecision::phaseFromText([['text'=>'勝利！']])['phase']);
         self::assertNull(GameDecision::phaseFromText([['text'=>'Time Limit 84']]));
         self::assertContains('animation', GameDecision::WAITING_PHASES);
+        $target = GameDecision::phaseFromText([['text'=>'無法選擇寶可夢以外的卡牌。']]);
+        self::assertSame('choose_target', $target['phase']);
+        self::assertSame('pokemon', $target['target_type']);
     }
 
     public function testObservedCandidatesContainOnlyBoundedGameplaySteps(): void
     {
-        $candidates = GameDecision::validateCandidates([['id'=>'attack','meaning'=>'Observed attack button','steps'=>[['op'=>'tap','args'=>['x'=>20,'y'=>30]]]]]);
+        $candidates = GameDecision::validateCandidates([['id'=>'attack','meaning'=>'Observed attack button','expected'=>'Opponent HP decreases or battle ends','steps'=>[['op'=>'tap','args'=>['x'=>20,'y'=>30]]]]]);
         self::assertSame('tap', $candidates['attack']['steps'][0]['op']);
         self::assertSame(['x'=>20,'y'=>30], $candidates['attack']['steps'][0]['args']);
+        self::assertSame('Opponent HP decreases or battle ends', $candidates['attack']['expected']);
         $this->expectException(RuntimeException::class);
         GameDecision::validateCandidates([['id'=>'unknown','meaning'=>'Unknown', 'steps'=>[['op'=>'launch_app','args'=>['app'=>'other']]]]]);
     }
@@ -55,6 +59,9 @@ final class GameDecisionTest extends TestCase
         );
         self::assertSame('own_turn', GameDecision::acceptedChoice($result('own_turn', 0.95), array_keys(GameDecision::PHASES))?->choice);
         self::assertNull(GameDecision::acceptedChoice($result('own_turn', 0.4), array_keys(GameDecision::PHASES)));
+        self::assertNull(GameDecision::acceptedChoice($result('own_turn', 0.68), array_keys(GameDecision::PHASES)));
+        self::assertSame('own_turn', GameDecision::phaseHint($result('own_turn', 0.68))?->choice);
+        self::assertNull(GameDecision::phaseHint($result('opponent_turn', 0.68)));
         self::assertNull(GameDecision::acceptedChoice($result('invented', 1.0), array_keys(GameDecision::PHASES)));
         self::assertNull(GameDecision::acceptedChoice($result('own_turn', 1.0, StopReason::Error), array_keys(GameDecision::PHASES)));
         $board = new ClassifierResult(ClassifierApi::TypesafeSystemOne, 'typesafe', 'jev-latest', [

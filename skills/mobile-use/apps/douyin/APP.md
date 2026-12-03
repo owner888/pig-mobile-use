@@ -1,5 +1,6 @@
 ---
 name: douyin
+type: video
 display: "抖音"
 packages: ["com.ss.android.ugc.aweme"]
 aliases: ["Douyin"]

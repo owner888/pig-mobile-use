@@ -1,5 +1,6 @@
 ---
 name: xianyu
+type: shopping
 display: "闲鱼"
 packages: ["com.taobao.idlefish"]
 aliases: ["Xianyu"]

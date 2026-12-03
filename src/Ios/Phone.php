@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace PigMobileUse\Ios;
 
 use PigMobileUse\Screen\ScreenCapture;
+use PigMobileUse\Screen\Resolution;
 use PigMobileUse\Screen\VisionOcr;
+use PigMobileUse\AppCatalog;
 
 use Pig\Async\Async;
 use RuntimeException;
@@ -45,8 +47,9 @@ final class Phone
      *
      * @return array<string, mixed>
      */
-    public function ready(bool $start = true): array
+    public function ready(bool $start = true, string $requested = Resolution::AUTO): array
     {
+        Resolution::validate($requested);
         $external = $this->config->externalUrl();
         if ($external === null && $this->config->udid() === null) {
             $this->config->selectUdid($this->wda->device()['udid']);
@@ -93,7 +96,9 @@ final class Phone
             return ['ready' => false, 'locked' => true, 'started_wda' => $started, 'hint' => 'Ask the person to unlock the iPhone, then call mobile_ready again.'];
         }
         $this->wda->session();
-        $space = $this->space();
+        $app = $this->wda->activeApp()['bundle_id'];
+        $resolution = AppCatalog::resolutionFor('ios', $app, $requested);
+        $space = $this->space = $this->readSpace($resolution);
 
         return [
             'ready' => true,
@@ -102,7 +107,9 @@ final class Phone
             'device' => $external ?? $this->config->udid(),
             'kind' => $external !== null ? 'external' : $this->config->kind(),
             'ios' => $status['os']['version'] ?? null,
-            'app' => $this->wda->activeApp()['bundle_id'],
+            'app' => $app,
+            'resolution' => $resolution,
+            'screen_points' => $space['points'],
             'viewport' => $space['viewport'],
             'pixel_to_point' => $space['pixel_to_point'],
         ];
@@ -120,11 +127,16 @@ final class Phone
             return $this->space;
         }
 
+        return $this->space = $this->readSpace(Resolution::DETAIL);
+    }
+
+    private function readSpace(string $resolution): array
+    {
         $points = $this->wda->windowSize();
         $scale = $this->wda->scale();
-        $fitted = ScreenCapture::fitDimensions((int) round($points['width'] * $scale), (int) round($points['height'] * $scale));
+        $fitted = ScreenCapture::fitDimensions((int) round($points['width'] * $scale), (int) round($points['height'] * $scale), ...Resolution::bounds($resolution));
 
-        return $this->space = self::spaceOf($points, $fitted['width'], $fitted['height']);
+        return self::spaceOf($points, $fitted['width'], $fitted['height']);
     }
 
     /** After the screen turned: the next look asks WDA for its size again. */
@@ -163,9 +175,11 @@ final class Phone
      *
      * @return array{path: string, mimeType: string, width: int, height: int, data: string}
      */
-    public function screenshot(): array
+    public function screenshot(string $requested = Resolution::AUTO, ?string $app = null): array
     {
-        $shot = ScreenCapture::process($this->wda->screenshot());
+        $app ??= $this->wda->activeApp()['bundle_id'];
+        $resolution = AppCatalog::resolutionFor('ios', $app, $requested);
+        $shot = ScreenCapture::process($this->wda->screenshot(), $resolution);
         $points = $this->wda->windowSize();
         // A turned phone: the capture is the other way round from the window WDA reports.
         if (($shot['raw_width'] > $shot['raw_height']) !== ($points['width'] > $points['height'])) {
@@ -173,7 +187,7 @@ final class Phone
         }
         $this->space = self::spaceOf($points, $shot['width'], $shot['height']);
 
-        return ['path' => $shot['path'], 'mimeType' => $shot['mimeType'], 'width' => $shot['width'], 'height' => $shot['height'], 'data' => $shot['data']];
+        return ['path' => $shot['path'], 'mimeType' => $shot['mimeType'], 'width' => $shot['width'], 'height' => $shot['height'], 'data' => $shot['data'], 'app' => $app, 'resolution' => $resolution];
     }
 
     /**
@@ -181,18 +195,19 @@ final class Phone
      *
      * @return array<string, mixed>
      */
-    public function tree(int $maxNodes, ?array &$image = null): array
+    public function tree(int $maxNodes, ?array &$image = null, string $requested = Resolution::AUTO): array
     {
         $image = null;
-        $this->forget();
-        $space = $this->space();
+        $app = $this->wda->activeApp()['bundle_id'];
+        $resolution = AppCatalog::resolutionFor('ios', $app, $requested);
+        $space = $this->space = $this->readSpace($resolution);
         $xml = $this->wda->source();
         $evidence = [];
         $parsed = TreeParser::parse($xml, $space['pixel_to_point'], $space['points'], PHP_INT_MAX, $total, $evidence);
         $check = TreeQuality::ofNodes($evidence, $space['viewport']);
         $ocr = [];
         if ($check['quality'] !== 'adequate') {
-            $image = $this->screenshot();
+            $image = $this->screenshot($resolution, $app);
             $actual = $this->space();
             if ($actual['points'] !== $space['points']) {
                 throw new RuntimeException('Screen orientation changed during observation; observe again.');
@@ -211,7 +226,9 @@ final class Phone
             }
         }
         $result = [
-            'app' => $parsed['app'] ?? $this->wda->activeApp()['bundle_id'],
+            'app' => $parsed['app'] ?? $app,
+            'resolution' => $resolution,
+            'screen_points' => $space['points'],
             'viewport' => $space['viewport'],
             'pixel_to_point' => $space['pixel_to_point'],
             'tree_quality' => $check['quality'],

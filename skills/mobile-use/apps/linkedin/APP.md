@@ -1,8 +1,10 @@
 ---
 name: linkedin
+type: social
 display: "LinkedIn"
 packages: ["com.linkedin.android"]
 aliases: ["领英"]
+ios_bundle_ids: ["com.linkedin.LinkedIn"]
 description: "Professional profiles and job listings"
 ---
 

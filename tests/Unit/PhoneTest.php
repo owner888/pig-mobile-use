@@ -37,6 +37,7 @@ final class PhoneTest extends TestCase
         $this->assertSame('com.google.chrome.ios', $apps->resolve('Chrome', null));
         $this->assertSame('net.whatsapp.WhatsApp', $apps->resolve('WhatsApp Messenger', null));
         $this->assertSame('ph.telegra.Telegraph', $apps->resolve('Telegram', null));
+        $this->assertSame('jp.pokemon.pokemontcgp', $apps->resolve('TCGP', null));
 
         $this->expectExceptionMessage('No app called "没有这个"');
         $apps->resolve('没有这个', null);

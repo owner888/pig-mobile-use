@@ -1,5 +1,6 @@
 ---
 name: qqmail
+type: email
 display: "QQ 邮箱"
 packages: ["com.tencent.androidqqmail"]
 aliases: ["QQ邮箱","QQ Mail"]

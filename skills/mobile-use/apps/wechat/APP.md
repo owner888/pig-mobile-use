@@ -1,5 +1,6 @@
 ---
 name: wechat
+type: messaging
 display: "微信"
 packages: ["com.tencent.mm"]
 aliases: ["WeChat","Weixin"]

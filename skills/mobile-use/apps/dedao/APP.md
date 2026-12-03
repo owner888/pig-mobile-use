@@ -1,8 +1,10 @@
 ---
 name: dedao
+type: learning
 display: "得到"
 packages: ["com.luojilab.player"]
 aliases: ["得到 App","Dedao"]
+ios_bundle_ids: ["com.luojilab.LuoJiFM-IOS"]
 description: "Courses and knowledge content"
 ---
 

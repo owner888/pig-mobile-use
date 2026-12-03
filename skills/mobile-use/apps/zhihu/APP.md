@@ -1,5 +1,6 @@
 ---
 name: zhihu
+type: social
 display: "知乎"
 packages: ["com.zhihu.android"]
 aliases: ["Zhihu"]

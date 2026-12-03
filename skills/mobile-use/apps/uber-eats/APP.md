@@ -1,8 +1,10 @@
 ---
 name: uber-eats
+type: delivery
 display: "Uber Eats"
 packages: ["com.ubercab.eats"]
 aliases: ["UberEats"]
+ios_bundle_ids: ["com.ubercab.UberEats"]
 description: "Restaurant search and orders"
 ---
 

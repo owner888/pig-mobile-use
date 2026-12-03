@@ -106,9 +106,9 @@ final class ScreenCapture
      *
      * @return array{viewport: array{width: int, height: int}, pixel_to_point: array{float, float}}
      */
-    public static function spaceFor(int $width, int $height): array
+    public static function spaceFor(int $width, int $height, string $resolution = Resolution::DETAIL): array
     {
-        $fitted = self::fitDimensions($width, $height);
+        $fitted = self::fitDimensions($width, $height, ...Resolution::bounds($resolution));
 
         return [
             'viewport' => ['width' => $fitted['width'], 'height' => $fitted['height']],
@@ -156,7 +156,7 @@ final class ScreenCapture
      *     data: string
      * }
      */
-    public static function process(string $rawPng): array
+    public static function process(string $rawPng, string $resolution = Resolution::DETAIL): array
     {
         $dims = self::pngDimensions($rawPng);
         if ($dims === null || !str_ends_with($rawPng, "\x00\x00\x00\x00IEND\xae\x42\x60\x82")) {
@@ -165,7 +165,7 @@ final class ScreenCapture
 
         $rawW = $dims['width'];
         $rawH = $dims['height'];
-        $fitted = self::fitDimensions($rawW, $rawH);
+        $fitted = self::fitDimensions($rawW, $rawH, ...Resolution::bounds($resolution));
         $targetW = $fitted['width'];
         $targetH = $fitted['height'];
 

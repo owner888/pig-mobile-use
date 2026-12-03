@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PigMobileUse\Ios;
 
 use PigMobileUse\Screen\ScreenCapture;
+use PigMobileUse\Screen\Resolution;
 
 use Closure;
 use Pig\Agent\AgentToolResult;
@@ -42,18 +43,19 @@ final class Extension
          *
          * @param array<string, mixed> $facts
          */
-        $result = static function (array $facts, string $observe = 'none', int $maxNodes = 60) use ($phone): AgentToolResult {
+        $shotFacts = static fn (array $image): array => [
+            'app' => $image['app'], 'resolution' => $image['resolution'],
+            'viewport' => ['width' => $image['width'], 'height' => $image['height']],
+            'screen_points' => $phone->space()['points'],
+            'pixel_to_point' => $phone->space()['pixel_to_point'], 'image_path' => $image['path'],
+        ];
+        $result = static function (array $facts, string $observe = 'none', int $maxNodes = 60, string $resolution = Resolution::AUTO) use ($phone, $shotFacts): AgentToolResult {
             $image = null;
             if ($observe === 'tree') {
-                $facts['observation'] = $phone->tree($maxNodes, $image);
+                $facts['observation'] = $phone->tree($maxNodes, $image, $resolution);
             } elseif ($observe === 'screenshot') {
-                $image = $phone->screenshot();
-                $facts['observation'] = [
-                    'app' => $phone->wda->activeApp()['bundle_id'],
-                    'viewport' => ['width' => $image['width'], 'height' => $image['height']],
-                    'pixel_to_point' => $phone->space()['pixel_to_point'],
-                    'image_path' => $image['path'],
-                ];
+                $image = $phone->screenshot($resolution);
+                $facts['observation'] = $shotFacts($image);
             }
 
             $contents = [new TextContent(self::json($facts))];
@@ -78,11 +80,12 @@ final class Extension
             'iphone_ready',
             'iPhone Ready',
             'Check the iPhone is connected and WebDriverAgent (WDA) answers, starting WDA from its existing build if it is not running (up to two minutes the first time). Call first in a conversation, and again after an error that says WDA is unreachable. ready=false with locked=true: ask the person to unlock the phone.',
-            ['screenshot' => ['type' => 'boolean', 'description' => 'Also return a screenshot. Default false.']],
+            ['screenshot' => ['type' => 'boolean', 'description' => 'Also return a screenshot. Default false.'], 'resolution' => Resolution::parameter()],
             [],
             static function (array $params) use ($phone, $result): AgentToolResult {
-                $facts = $phone->ready();
-                return $result($facts, $facts['ready'] && ($params['screenshot'] ?? false) === true ? 'screenshot' : 'none');
+                $requested = $params['resolution'] ?? Resolution::AUTO;
+                $facts = $phone->ready(requested: $requested);
+                return $result($facts, $facts['ready'] && ($params['screenshot'] ?? false) === true ? 'screenshot' : 'none', resolution: $requested);
             },
         );
 
@@ -93,20 +96,22 @@ final class Extension
             [
                 'mode' => ['type' => 'string', 'enum' => ['screenshot', 'tree', 'both'], 'description' => 'Default screenshot.'],
                 'max_nodes' => ['type' => 'integer', 'description' => 'Tree nodes to list, default 60, at most 200.'],
+                'resolution' => Resolution::parameter(),
             ],
             [],
-            static function (array $params) use ($phone, $result): AgentToolResult {
+            static function (array $params) use ($phone, $result, $shotFacts): AgentToolResult {
                 $mode = $params['mode'] ?? 'screenshot';
                 $max = max(1, min(200, (int) ($params['max_nodes'] ?? 60)));
+                $requested = $params['resolution'] ?? Resolution::AUTO;
                 if ($mode !== 'both') {
-                    return $result([], $mode === 'tree' ? 'tree' : 'screenshot', $max);
+                    return $result([], $mode === 'tree' ? 'tree' : 'screenshot', $max, $requested);
                 }
 
-                $shown = $result([], 'screenshot');
-                $tree = $phone->tree($max, $fallback);
-                $facts = json_decode($shown->content[0]->text, true) + ['tree' => $tree];
-
-                return new AgentToolResult([new TextContent(self::json($facts)), ...array_slice($shown->content, 1)]);
+                $tree = $phone->tree($max, $fallback, $requested);
+                $image = $fallback ?? $phone->screenshot($requested);
+                $shot = $shotFacts($image);
+                $tree = \PigMobileUse\Extension::alignTreeToScreenshot($tree, $shot);
+                return new AgentToolResult([new TextContent(self::json(['observation' => $shot, 'tree' => $tree])), new ImageContent(base64_encode($image['data']), $image['mimeType'])]);
             },
         );
 
@@ -114,9 +119,9 @@ final class Extension
             'iphone_tree',
             'iPhone Tree',
             'The view tree of the screen: each node\'s type, text, rect [x, y, width, height] and `tap` (its centre), in the screenshot\'s pixels. Tap a node at its `tap`. Faster than a screenshot and exact; when it is empty or says little (a game, a map), look with a screenshot.',
-            ['max_nodes' => ['type' => 'integer', 'description' => 'Nodes to list, default 60, at most 200.']],
+            ['max_nodes' => ['type' => 'integer', 'description' => 'Nodes to list, default 60, at most 200.'], 'resolution' => Resolution::parameter()],
             [],
-            static fn (array $params) => $result([], 'tree', max(1, min(200, (int) ($params['max_nodes'] ?? 60)))),
+            static fn (array $params) => $result([], 'tree', max(1, min(200, (int) ($params['max_nodes'] ?? 60))), $params['resolution'] ?? Resolution::AUTO),
         );
 
         $tool(

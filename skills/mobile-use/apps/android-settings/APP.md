@@ -1,5 +1,6 @@
 ---
 name: android-settings
+type: system
 display: "Android 设置"
 packages: ["com.android.settings"]
 aliases: ["Settings","设置","系统设置"]
