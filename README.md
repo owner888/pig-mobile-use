@@ -10,7 +10,7 @@ One mobile extension for pig: real Android devices or emulators over ADB, and iP
 pig install git:github.com/owner888/pig-mobile-use
 ```
 
-For local development: `pig install ./path/to/pig-mobile-use`.
+Requires pig 2.0.68 or later. For local development: `pig install ./path/to/pig-mobile-use`.
 
 ## Tools
 
@@ -35,7 +35,7 @@ Call `mobile_ready()` first. If discovery finds multiple available devices, pass
 
 All screen coordinates are in screenshot pixels, including OCR line `tap` points. Actions can request `observe: "tree"`, `"ocr"`, `"screenshot"` or `"both"`. If input is unverified or an observation fails, inspect before continuing; do not replay uncertain actions. Hardware button support differs by platform. iOS has no Android back button.
 
-`/mobile status`, `/mobile devices`, `/mobile screenshot` (after readiness). Additional platform controls are available through `/android`, `/iphone` and opt-in `android_*`/`iphone_*` tools. The Android screen viewer uses `/api/android/stream`. A unified web viewer is not yet available.
+`/mobile status`, `/mobile devices`, `/mobile screenshot` (after readiness). Additional platform controls are available through `/android`, `/iphone` and opt-in `android_*`/`iphone_*` tools. The old `/api/android/stream` viewer is no longer available on current pig. In Web, use `mobile_observe(mode: "screenshot")` to see the current screen in the conversation.
 
 ## Android setup
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.5 (2026-12-14)
+
+- Restore `/mobile`, `/android` and `/iphone` on pig 2.0.68+ by using the current command options API. Align the `mobile_game` callback with the host's tool argument order.
+- Stop registering the Android live-preview route, since pig removed raw extension HTTP routes. Screenshots are still available through `mobile_observe`.
+
 ## 1.0.4 (2026-12-03)
 
 - Add aspect-ratio-preserving screenshot resolution profiles (`auto`, `fast`, `normal`, `detail`) for Android hardware capture, background screens and iOS; known games default to 540×1200 caps, with per-observation overrides and aligned coordinates.

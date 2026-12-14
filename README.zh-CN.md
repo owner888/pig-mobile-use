@@ -10,7 +10,7 @@ pig 的统一移动设备操作扩展：Android 通过 ADB 操作真机或模拟
 pig install git:github.com/owner888/pig-mobile-use
 ```
 
-本地开发也可使用 `pig install ./path/to/pig-mobile-use`。
+需要 pig 2.0.68 或更高版本。本地开发也可使用 `pig install ./path/to/pig-mobile-use`。
 
 ## 工具
 
@@ -35,7 +35,7 @@ pig install git:github.com/owner888/pig-mobile-use
 
 坐标统一使用截图像素，OCR 文字也提供可直接点击的 `tap`。操作可附带 `observe: "tree"`、`"ocr"`、`"screenshot"` 或 `"both"`。输入未验证、操作后观察失败时先检查，不盲目重做。系统按键根据平台支持情况使用，iOS 无 Android 返回键。
 
-`/mobile status`、`/mobile devices`、`/mobile screenshot`（先 ready）。平台辅助命令为 `/android`、`/iphone`，以及可选的 `android_*`、`iphone_*` 工具。Android 屏幕预览使用 `/api/android/stream`，统一 Web 预览留待后续完成。
+`/mobile status`、`/mobile devices`、`/mobile screenshot`（先 ready）。平台辅助命令为 `/android`、`/iphone`，以及可选的 `android_*`、`iphone_*` 工具。新版 pig 不再提供旧的 `/api/android/stream` 实时预览。在 Web 会话里可以用 `mobile_observe(mode: "screenshot")` 查看当前画面。
 
 ## Android 配置
 

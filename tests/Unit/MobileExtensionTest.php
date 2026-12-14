@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace PigMobileUse\Test;
 
 use PHPUnit\Framework\TestCase;
+use Pig\Async\AbortController;
+use Pig\CodingAgent\Extensions\ExtensionContext;
 use Pig\CodingAgent\Extensions\ExtensionLoader;
 use PigMobileUse\AppCatalog;
 use PigMobileUse\DeviceManager;
@@ -29,7 +31,9 @@ final class MobileExtensionTest extends TestCase
                 $tap = $tool;
             }
         }
-        self::assertArrayHasKey('mobile', $extension->api->commands());
+        foreach (['mobile', 'android', 'iphone'] as $command) {
+            self::assertArrayHasKey($command, $extension->api->commands());
+        }
         $ui = new \Pig\CodingAgent\Test\Extensions\NoticingUi();
         ($extension->api->commands()['mobile']->handler)('ios help', new \Pig\CodingAgent\Extensions\ExtensionContext($root, ui: $ui, hasUi: true));
         self::assertStringContainsString('/mobile ios devices', implode("\n", $ui->notices));
@@ -37,6 +41,20 @@ final class MobileExtensionTest extends TestCase
         self::assertStringContainsString('Call mobile_ready', implode("\n", $ui->notices), 'release requires a selected device');
         $this->expectExceptionMessage('Call mobile_ready');
         ($tap->execute)('test', ['x' => 10, 'y' => 10]);
+    }
+
+    public function testGameToolAcceptsTheHostArgumentsBeforeCheckingDeviceReadiness(): void
+    {
+        $root = dirname(__DIR__, 2);
+        [$loaded, $errors] = ExtensionLoader::load($root, cliPaths: [$root . '/extensions/pig-mobile-use.php']);
+        self::assertSame([], $errors);
+        $extension = array_values(array_filter($loaded, static fn ($e) => $e->name === 'pig-mobile-use'))[0];
+        $tools = array_column($extension->api->tools(), null, 'name');
+        self::assertArrayHasKey('mobile_game', $tools);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Call mobile_ready');
+        ($tools['mobile_game']->execute)('test', [], (new AbortController())->signal, static function (): void {}, new ExtensionContext($root));
     }
 
     public function testClassicComparisonDisablesTheDefaultEnhancedTool(): void

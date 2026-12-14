@@ -20,7 +20,7 @@ use Pig\CodingAgent\Extensions\ExtensionApi;
 /**
  * Android use for pig: drives a real or emulated Android phone over ADB, in pure PHP.
  *
- * Registers the `/android` command, the `android_*` tools and the `/api/android` screen viewer.
+ * Registers the `/android` command and the `android_*` tools.
  * Zero runtime dependencies beyond PHP itself and the `adb` binary.
  */
 final class Extension
@@ -83,10 +83,9 @@ final class Extension
         // -------------------------------------------------------------------------
         // Slash Command: /android
         // -------------------------------------------------------------------------
-        $pig->registerCommand(
-            name: 'android',
-            description: 'Android device controller: /android status | connect <ip:port> | screenshot | background [off]',
-            handler: static function (string $args, $ctx) use ($adb, $helper, &$scales, &$viewports): void {
+        $pig->registerCommand('android', [
+            'description' => 'Android device controller: /android status | connect <ip:port> | screenshot | background [off]',
+            'handler' => static function (string $args, $ctx) use ($adb, $helper, &$scales, &$viewports): void {
                 $parts = preg_split('/\s+/', trim($args), 2, PREG_SPLIT_NO_EMPTY);
                 $sub = strtolower($parts[0] ?? 'status');
                 $param = trim($parts[1] ?? '');
@@ -194,9 +193,9 @@ final class Extension
                     return;
                 }
 
-            $ctx->ui->notify("Unknown command '/android {$sub}'. Available: /android status | connect <ip:port> | screenshot | background [off]", 'warning');
-            }
-        );
+                $ctx->ui->notify("Unknown command '/android {$sub}'. Available: /android status | connect <ip:port> | screenshot | background [off]", 'warning');
+            },
+        ]);
 
         // -------------------------------------------------------------------------
         // Helper: take observation
@@ -848,104 +847,5 @@ final class Extension
                 return new AgentToolResult($contents);
             }
         ));
-
-        // -------------------------------------------------------------------------
-        // Web HTTP Route: /api/android (Screen Monitoring & Inspection)
-        // -------------------------------------------------------------------------
-        $pig->registerHttpRoute('/api/android', static function (string $path, array $req) use ($adb, $observeScreen): ?array {
-            if ($path === '/api/android/screen.jpg' && $req['method'] === 'GET') {
-                $raw = $adb->screencapRaw();
-                if ($raw === null) {
-                    return ['status' => 503, 'body' => 'Device screen unavailable.'];
-                }
-                // For the person watching: the model's coordinates stay as its own last look set them.
-                $processed = ScreenCapture::process($raw);
-
-                return [
-                    'status' => 200,
-                    'headers' => [
-                        'Content-Type' => 'image/jpeg',
-                        'Cache-Control' => 'no-cache, no-store, must-revalidate',
-                    ],
-                    'body' => $processed['data'],
-                ];
-            }
-
-            if ($path === '/api/android/screen' && $req['method'] === 'GET') {
-                try {
-                    $obs = $observeScreen(null, null, Resolution::DETAIL);
-                    return [
-                        'status' => 200,
-                        'body' => [
-                            'ok' => true,
-                            'app' => $obs['app'],
-                            'activity' => $obs['activity'],
-                            'viewport' => ['width' => $obs['viewport_width'], 'height' => $obs['viewport_height']],
-                            'pixel_to_point' => $obs['pixel_to_point'],
-                            'image_url' => '/api/android/screen.jpg?t=' . microtime(true),
-                        ],
-                    ];
-                } catch (\Throwable $e) {
-                    return ['status' => 503, 'body' => ['ok' => false, 'error' => $e->getMessage()]];
-                }
-            }
-
-            if ($path === '/api/android/stream' && $req['method'] === 'GET') {
-                $html = <<<HTML
-    <!DOCTYPE html>
-    <html lang="zh-CN">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Android Live Screen - pig</title>
-        <style>
-            body { margin: 0; background: #0f1117; color: #fff; font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; }
-            .frame { border: 12px solid #2a2d3d; border-radius: 40px; box-shadow: 0 20px 50px rgba(0,0,0,0.6); overflow: hidden; background: #000; position: relative; }
-            img { display: block; max-height: 80vh; max-width: 90vw; object-fit: contain; }
-            .bar { margin-top: 15px; display: flex; gap: 10px; }
-            button { background: #3b82f6; border: none; color: #fff; padding: 8px 16px; border-radius: 8px; cursor: pointer; font-weight: 500; }
-            button:hover { background: #2563eb; }
-            .info { margin-top: 8px; font-size: 13px; color: #94a3b8; }
-        </style>
-    </head>
-    <body>
-        <div class="frame">
-            <img id="screen" src="/api/android/screen.jpg" alt="Android Screen" />
-        </div>
-        <div class="bar">
-            <button onclick="refresh()">Refresh</button>
-            <button id="toggleBtn" onclick="toggleStream()">Auto refresh: on</button>
-        </div>
-        <div class="info" id="status">Reading the screen over ADB...</div>
-        <script>
-            let live = true;
-            let timer = null;
-            function refresh() {
-                const img = document.getElementById('screen');
-                img.src = '/api/android/screen.jpg?t=' + Date.now();
-            }
-            function toggleStream() {
-                live = !live;
-                document.getElementById('toggleBtn').innerText = 'Auto refresh: ' + (live ? 'on' : 'off');
-                if (live) start(); else clearInterval(timer);
-            }
-            function start() {
-                clearInterval(timer);
-                timer = setInterval(refresh, 800);
-            }
-            start();
-        </script>
-    </body>
-    </html>
-    HTML;
-                return [
-                    'status' => 200,
-                    'headers' => ['Content-Type' => 'text/html; charset=utf-8'],
-                    'body' => $html,
-                ];
-            }
-
-            return null;
-        });
     }
 }

@@ -232,10 +232,9 @@ final class Extension
             },
         );
 
-        $pig->registerCommand(
-            name: 'iphone',
-            description: 'iPhone: /iphone status | start | stop | screenshot',
-            handler: static function (string $args, $ctx) use ($phone): void {
+        $pig->registerCommand('iphone', [
+            'description' => 'iPhone: /iphone status | start | stop | screenshot',
+            'handler' => static function (string $args, $ctx) use ($phone): void {
                 $sub = strtolower(trim($args)) ?: 'status';
 
                 try {
@@ -250,7 +249,7 @@ final class Extension
                     $ctx->ui->notify($error->getMessage(), 'error');
                 }
             },
-        );
+        ]);
     }
 
     /**

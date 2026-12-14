@@ -9,6 +9,7 @@ use Pig\Agent\AgentToolResult;
 use Pig\Ai\ImageContent;
 use Pig\Ai\TextContent;
 use Pig\Ai\Usage;
+use Pig\Async\AbortSignal;
 use Pig\CodingAgent\Extensions\ExtensionApi;
 use Pig\CodingAgent\Extensions\ExtensionContext;
 use Pig\CodingAgent\Extensions\ToolDefinition;
@@ -55,7 +56,7 @@ final class Extension
         Android\Extension::register($pig, $collect, $self->adb, $self->androidHelper);
         Ios\Extension::register($pig, $collect, $self->iphone);
         $self->registerMobileTools($pig);
-        $pig->registerCommand('mobile', static function (string $args, $ctx) use ($self): void {
+        $pig->registerCommand('mobile', ['handler' => static function (string $args, $ctx) use ($self): void {
             try {
                 if (preg_match('/^ios(?:\s+(.*))?$/s', trim($args), $match)) {
                     $command = $match[1] ?? '';
@@ -98,7 +99,7 @@ final class Extension
             } catch (RuntimeException | \JsonException $error) {
                 $ctx->ui->notify($error->getMessage(), 'error');
             }
-        }, 'Mobile devices, screenshot, background screen and iOS setup (ios help)');
+        }, 'description' => 'Mobile devices, screenshot, background screen and iOS setup (ios help)']);
     }
 
     private function registerMobileTools(ExtensionApi $pig): void
@@ -163,8 +164,7 @@ final class Extension
                 'image' => $image,
                 'resolution' => $resolution,
             ], 'required' => []],
-            execute: function (string $id, array $params, ?Closure $onUpdate = null, ?ExtensionContext $ctx = null): AgentToolResult {
-                if ($ctx === null) { throw new RuntimeException('Game decisions require a Pig session with configured classifiers.'); }
+            execute: function (string $id, array $params, ?AbortSignal $signal, ?Closure $onUpdate, ExtensionContext $ctx): AgentToolResult {
                 return $this->exclusive(fn () => $this->game($id, $params, $ctx));
             },
         ));
