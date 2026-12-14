@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.6 (2026-12-14)
+
+- Add `mobile_game(mode="execute")` for one already selected observed move; verify the visible outcome without redundantly classifying the action choice.
+- Detect identical frames and near-unchanged broad card placements locally before invoking the visual outcome classifier.
+- Route explicit card drags on a recognized actionable Pokémon board through verified game execution; classic comparison mode and ordinary app/menu navigation remain unchanged.
+- Add structured `state` observations with interaction-specific prompts, evidence-qualified board counts, timing, score and explicit unknowns.
+- Add semantic action types, prompt compatibility checks, tactical rationale and action-specific verification criteria; retain before/after evidence and per-stage timing in session traces for post-match reviews.
+- Prevent localized Active/Bench changes from triggering the near-unchanged shortcut; recognize observed Supporter/evolution rejection banners directly from OCR and retain raw outcome confidence for ambiguous classifier results.
+- Default to local evidence and current-board review (`observed`); use explicit extra outcome classification only on request, reuse actionable observations, and prefer OCR before phase classification.
+- Temporarily block nearby repeated Basic-card drags after wrong-card rejection until a visual card inspection or another legitimate move; expose observed interaction and countdown in action/phase results.
+- Resolve an already chosen attack in one call using `attack_label` and an observed Active Pokémon tap; reject visibly stale attack coordinates before input.
+- Use pig's extension artifact directory for traces and its current skill discovery API for guide tests.
+
 ## 1.0.5 (2026-12-14)
 
 - Restore `/mobile`, `/android` and `/iphone` on pig 2.0.68+ by using the current command options API. Align the `mobile_game` callback with the host's tool argument order.

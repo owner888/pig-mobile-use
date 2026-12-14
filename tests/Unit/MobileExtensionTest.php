@@ -43,7 +43,7 @@ final class MobileExtensionTest extends TestCase
         ($tap->execute)('test', ['x' => 10, 'y' => 10]);
     }
 
-    public function testGameToolAcceptsTheHostArgumentsBeforeCheckingDeviceReadiness(): void
+    public function testGameToolAcceptsHostArgumentsAndTracesReadinessFailures(): void
     {
         $root = dirname(__DIR__, 2);
         [$loaded, $errors] = ExtensionLoader::load($root, cliPaths: [$root . '/extensions/pig-mobile-use.php']);
@@ -52,9 +52,36 @@ final class MobileExtensionTest extends TestCase
         $tools = array_column($extension->api->tools(), null, 'name');
         self::assertArrayHasKey('mobile_game', $tools);
 
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Call mobile_ready');
-        ($tools['mobile_game']->execute)('test', [], (new AbortController())->signal, static function (): void {}, new ExtensionContext($root));
+        $home = sys_get_temp_dir() . '/mobile-game-tool-' . bin2hex(random_bytes(8));
+        $previous = getenv('PIG_CODING_AGENT_DIR');
+        putenv('PIG_CODING_AGENT_DIR=' . $home);
+        try {
+            $error = null;
+            try {
+                ($tools['mobile_game']->execute)('test', ['mode' => 'phase'], (new AbortController())->signal, static function (): void {}, new ExtensionContext($root));
+            } catch (RuntimeException $error) {
+                // The tool must preserve the original failure after attempting to write the trace.
+            }
+            self::assertInstanceOf(RuntimeException::class, $error);
+            self::assertStringContainsString('Call mobile_ready', $error->getMessage());
+            $files = glob($home . '/artifacts/pokemon-game-*.jsonl') ?: [];
+            self::assertCount(1, $files);
+            $record = json_decode((string) file_get_contents($files[0]), true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame('test', $record['tool_call_id']);
+            self::assertSame(['mode' => 'phase'], $record['request']);
+            self::assertSame($error->getMessage(), $record['error']);
+        } finally {
+            putenv($previous === false ? 'PIG_CODING_AGENT_DIR' : 'PIG_CODING_AGENT_DIR=' . $previous);
+            foreach (glob($home . '/artifacts/pokemon-game-*.jsonl') ?: [] as $file) {
+                unlink($file);
+            }
+            if (is_dir($home . '/artifacts')) {
+                rmdir($home . '/artifacts');
+            }
+            if (is_dir($home)) {
+                rmdir($home);
+            }
+        }
     }
 
     public function testClassicComparisonDisablesTheDefaultEnhancedTool(): void

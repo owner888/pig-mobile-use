@@ -56,7 +56,7 @@ final class AppCatalog
                 $result['profile'] = $platform === 'android' ? GameDecision::profile() : 'classic';
                 $result['instruction'] = $result['profile'] === 'classic'
                     ? 'Classic mode: read the battle guide; use direct vision plus OCR and main-model card decisions. Do not use a classifier.'
-                    : 'Enhanced mode: read the battle guide, use mobile_game phase/wait/choose with expected visible outcomes, and never blindly repeat a failed card action.';
+                    : 'Enhanced mode: read the battle guide. Choose each move as the main model and use mobile_game(mode=execute) with action_type, concise reason and expected outcome. Review its returned board directly; observed is not failure. Reuse phase/wait images rather than requesting state again; use state only when needed. Inspect the intended hand card after a wrong-card rejection. Review recorded game traces after battle.';
             }
             return $result;
         }

@@ -20,7 +20,7 @@ final class AppKnowledgeTest extends TestCase
 
     public function testEachSkillFolderIsOneSkillAndTheAppNotesAreNotSkills(): void
     {
-        [$skills, $warnings] = Skills::fromDirectories([self::SKILLS]);
+        [$skills, $warnings] = Skills::fromPaths([self::SKILLS], __DIR__);
 
         $this->assertSame([], $warnings);
         $this->assertSame(
@@ -39,7 +39,7 @@ final class AppKnowledgeTest extends TestCase
     /** A skill's description is in every request's system prompt, so it stays short. */
     public function testEverySkillsDescriptionIsShort(): void
     {
-        [$skills] = Skills::fromDirectories([self::SKILLS]);
+        [$skills] = Skills::fromPaths([self::SKILLS], __DIR__);
 
         foreach ($skills as $skill) {
             $this->assertLessThanOrEqual(250, mb_strlen($skill->description), $skill->name);

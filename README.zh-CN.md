@@ -29,7 +29,7 @@ pig install git:github.com/owner888/pig-mobile-use
 | `mobile_press_button` | 使用平台支持的按键 |
 | `mobile_launch_app` | 按已知名称、包名或 Bundle ID 打开应用 |
 | `mobile_batch` | 最多 15 个已知步骤，失败或输入未验证时停止 |
-| `mobile_game` | 宝可梦阶段识别、限时等待、合法动作选择与实际出牌结果验证 |
+| `mobile_game` | Android 宝可梦阶段与结构化局面识别、限时等待、动作选择、执行验证与复盘记录 |
 
 先调用 `mobile_ready()`。多台设备时指定 `platform: "android"` 或 `"ios"`，仍不明确时指定 `mobile_devices` 返回的 `device`。就绪成功后锁定当前设备，后续操作不自动换机。Android 支持按 serial 切换；iOS 真机与已启动的模拟器分别使用自己的配置和构建。换机或恢复连接时重新调用 ready。
 
@@ -111,7 +111,7 @@ devices/<UDID>/wda-process.json
 
 需要辨认细小文字或卡牌详情时，可以用 `mobile_observe(mode: "ocr", resolution: "detail")` 临时提高单次观察（也支持操作后观察）的分辨率。返回的 `resolution`、`viewport` 和 `pixel_to_point` 对应最新观察，不要跨分辨率复用旧坐标。Android 硬件编码在设备端采用选定上限；iOS 在本地缩放 WDA 截图。Android 和 iOS 将各自的控件树解析为统一证据，使用相同的屏幕区域和带标签目标评估算法。macOS Vision OCR 补充同一屏幕位置上控件树未表达的文字。默认 `image: "auto"` 优先返回足够的文字证据，但不可用的原生控件树及需要视觉判断的游戏局面仍保留图片；`image: "never"` 禁止 tree/ocr 返回图片，`image: "always"` 强制返回图片。自绘游戏可直接调用 `mobile_observe(mode: "ocr", image: "never")`，跳过原生控件树，只返回带点击坐标的文字。目标无法由文字定位时再请求截图。质量评估不是可见性、可点击性的保证。
 
-`skills/mobile-use/` 只有一个主 Skill，另有平台说明、24 份常用 App 任务指南以及消息发送确认规范。iOS 应用名称目录（`resources/apps.json`）收录 51 个通过 Apple 公开 Search 和 Lookup API 核验的常用应用，每条记录保存 Bundle ID、App Store ID、地区及发行商，运行时无需联网查询。每份 App 指南声明 `packages`、`ios_bundle_ids`（未核验则为空）和 `type`。指南不预设固定导航布局，以当前设备的实际观察为准。进入已收录应用时工具会返回对应指南路径；宝可梦对战默认使用增强模式，`mobile_game` 会比较实际出牌前后画面，验证预期状态是否发生变化。启动 Pig 时设置 `MOBILE_GAME_PROFILE=classic` 可关闭分类器进行直接视觉决策对照。实测经验保存在包外的 pig agent 目录下 `mobile-use/notes/<平台>/<App ID>.md`。
+`skills/mobile-use/` 只有一个主 Skill，另有平台说明、24 份常用 App 任务指南以及消息发送确认规范。iOS 应用名称目录（`resources/apps.json`）收录 51 个通过 Apple 公开 Search 和 Lookup API 核验的常用应用，每条记录保存 Bundle ID、App Store ID、地区及发行商，运行时无需联网查询。每份 App 指南声明 `packages`、`ios_bundle_ids`（未核验则为空）和 `type`。指南不预设固定导航布局，以当前设备的实际观察为准。进入已收录应用时工具会返回对应指南路径；宝可梦对战默认使用本地证据优先的增强模式，`execute` 检查明确拒绝、阶段变化及未变化证据，并直接返回当前画面供主模型判断。仅在缺少局面信息时调用 `state`；需要额外结果分类时显式传入 `verify="classifier"`。工具在本地会话产物中记录动作理由、证据、诊断与分阶段耗时（`game_trace_path`），用于赛后复盘；无法确认的状态保持未知。启动 Pig 时设置 `MOBILE_GAME_PROFILE=classic` 可关闭分类器进行直接视觉决策对照。实测经验保存在包外的 pig agent 目录下 `mobile-use/notes/<平台>/<App ID>.md`。
 
 ## 开发
 
